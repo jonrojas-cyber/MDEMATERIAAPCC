@@ -425,6 +425,23 @@ app.get("/carta/qr", (req, res) => {
     res.status(500).send("No se pudo generar el QR de la carta: " + e.message);
   }
 });
+// Carnet del cliente (público, por su código): puntos, descuento y su QR. Solo
+// datos no sensibles; keyed por un código de 8 caracteres difícil de adivinar.
+app.get("/carnet/:codigo", (req, res) => {
+  try {
+    const cod = String(req.params.codigo || "").trim().toUpperCase();
+    const st = require("./data-store");
+    const pts = require("./puntos");
+    const c = (st.readAll("clientes") || []).find((x) => String(x.codigo || "").toUpperCase() === cod && x.activo !== false);
+    if (!c) { res.status(404).set("Content-Type", "text/html; charset=utf-8").send("<!doctype html><meta charset=utf-8><body style='font-family:monospace;background:#2A332B;color:#F5F4EF;text-align:center;padding:60px'>carnet no encontrado</body>"); return; }
+    const r = pts.reglas();
+    const qrSrc = `/qr?d=${encodeURIComponent(c.codigo)}&w=520`;
+    const html = require("./menu-service").renderCarnetHTML(c, qrSrc, pts.valorEuros(c.puntos || 0, r));
+    res.set("Content-Type", "text/html; charset=utf-8").send(html);
+  } catch (e) {
+    res.status(500).send("No se pudo abrir el carnet: " + e.message);
+  }
+});
 
 // ── A partir de aquí, todo /api/* exige sesión válida (y respeta el rol) ───────
 app.use("/api", auth.requerido);

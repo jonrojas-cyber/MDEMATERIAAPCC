@@ -106,6 +106,9 @@ const ENTITIES = [
   //    genera un lote con id único e inmutable, operación, fechas, responsable,
   //    fecha límite interna, historial de impresiones, estado y lotes de origen.
   "lotes_internos",    // {id, ref, producto, agora_id, operacion, proveedor, lote_original, caducidad_original, fecha_manipulacion, usuario, num_etiquetas, fecha_limite_interna, conservacion, alergenos, lotes_origen, estado, historial, ...}
+  // ── Clientes · CRM + fidelización (puntos, datos del cliente, consentimiento RGPD) ──
+  "clientes",           // {id, codigo, nombre, telefono, email, cumpleanos, nacionalidad, idioma, gustos[], notas, puntos, total_gastado, visitas, consentimiento:{datos,marketing,fecha}, activo, creado_en}
+  "puntos_movimientos", // {id, cliente_id, tipo (acredita/canjea/ajuste), puntos, importe, motivo, ts, usuario}
 ];
 
 const cache = {};

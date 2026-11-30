@@ -182,4 +182,53 @@ h1{font-size:30px;font-weight:700;}
 </div></body></html>`;
 }
 
-module.exports = { renderCartaPublicaHTML, renderQRCarterHTML };
+// Carnet del cliente (público, por su código): puntos, descuento disponible y su
+// QR para enseñar en caja. Misma identidad de marca. Solo datos no sensibles.
+function renderCarnetHTML(cliente, qrSrc, valorDescuento) {
+  const pts = Math.max(0, Math.floor(Number(cliente.puntos) || 0));
+  const desc = (Number(valorDescuento) || 0).toFixed(2).replace(".", ",") + " €";
+  return `<!doctype html>
+<html lang="es"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2A332B">
+<title>m de materia · tu carnet</title>
+<style>
+:root{--bg:#2A332B;--ink:#F5F4EF;--sage:#A7B96E;--muted:#C7CABF;--line:rgba(236,234,227,.20);--font:'Courier New',monospace;}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--bg);color:var(--ink);font-family:var(--font);-webkit-font-smoothing:antialiased;}
+body{min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:34px 22px 50px;line-height:1.5;}
+.wrap{width:100%;max-width:440px;text-align:center;}
+.mark{display:block;height:40px;width:auto;aspect-ratio:179/430;margin:0 auto 16px;background-color:var(--sage);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 179 430'%3E%3Crect fill='%23fff' width='23' height='430' rx='11.5'/%3E%3Crect fill='%23fff' x='78' width='23' height='430' rx='11.5'/%3E%3Crect fill='%23fff' x='156' width='23' height='430' rx='11.5'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 179 430'%3E%3Crect fill='%23fff' width='23' height='430' rx='11.5'/%3E%3Crect fill='%23fff' x='78' width='23' height='430' rx='11.5'/%3E%3Crect fill='%23fff' x='156' width='23' height='430' rx='11.5'/%3E%3C/svg%3E") center/contain no-repeat;}
+h1{font-size:26px;font-weight:700;}
+.sub{font-size:11px;letter-spacing:.3em;text-transform:uppercase;color:var(--muted);margin-top:6px;}
+.hola{font-size:15px;margin:20px 0 4px;color:var(--muted);}
+.nombre{font-size:22px;font-weight:700;}
+.pts{font-size:58px;font-weight:700;color:var(--sage);line-height:1.1;margin-top:18px;}
+.ptslb{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);}
+.desc{margin-top:14px;font-size:16px;}
+.desc b{color:var(--sage);}
+.qr{background:#F5F4EF;padding:16px;border-radius:8px;display:inline-block;margin:24px 0 10px;}
+.qr img{display:block;width:220px;height:220px;}
+.cod{font-size:13px;letter-spacing:.2em;color:var(--muted);}
+.hint{font-size:12px;color:var(--muted);margin-top:18px;border-top:1px solid var(--line);padding-top:16px;}
+footer{color:var(--muted);font-size:10px;letter-spacing:.22em;text-transform:uppercase;margin-top:22px;}
+</style></head>
+<body><div class="wrap">
+  <div class="mark"></div>
+  <h1>m de materia</h1>
+  <div class="sub">tu carnet</div>
+  <div class="hola">hola,</div>
+  <div class="nombre">${esc(cliente.nombre)}</div>
+  <div class="pts">${pts}</div>
+  <div class="ptslb">puntos</div>
+  <div class="desc">tienes <b>${desc}</b> de descuento disponible</div>
+  <div class="qr"><img src="${esc(qrSrc)}" alt="QR de tu carnet"></div>
+  <div class="cod">${esc(cliente.codigo)}</div>
+  <div class="hint">Enseña este código en caja para sumar puntos con cada compra y canjear tu descuento.</div>
+  <footer>el palo · pedregalejo · málaga</footer>
+</div></body></html>`;
+}
+
+module.exports = { renderCartaPublicaHTML, renderQRCarterHTML, renderCarnetHTML };

@@ -2155,6 +2155,7 @@ body.tpv .btn-primary, body.tpv .btn-ghost { padding: 13px 20px; font-size: 12px
     <button class="rail-item" data-tab="lab" onclick="irDominio('lab', () => irA_lab())"><span class="rail-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/></svg></span><span class="rail-lb">Lab</span></button>
     <button class="rail-item" data-tab="appcc" onclick="irDominio('appcc', () => irA_appcc())"><span class="rail-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/></svg></span><span class="rail-lb">APPCC</span></button>
     <button class="rail-item" data-tab="equipo" onclick="irDominio('equipo', () => irA_equipoHub())"><span class="rail-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="9" cy="8" r="3"/><path d="M3.5 20c0-3 2.5-5 5.5-5s5.5 2 5.5 5"/><circle cx="17" cy="9" r="2.2"/><path d="M15 15c2.5 0 5 1.6 5 4.5"/></svg></span><span class="rail-lb">Equipo</span></button>
+    <button class="rail-item" data-tab="clientes" onclick="irDominio('clientes', () => irA_clientes())"><span class="rail-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/><path d="M7 15h4"/></svg></span><span class="rail-lb">Clientes</span></button>
   </div>
   <div class="rail-bottom">
     <button class="rail-item" onclick="(typeof irA_avisos==='function'?irA_avisos:goHome)()"><span class="rail-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M18 8a6 6 0 0 0-12 0c0 7-2.5 7-2.5 9h17c0-2-2.5-2-2.5-9"/><path d="M10 21a2 2 0 0 0 4 0"/></svg></span><span class="rail-lb">Avisos</span></button>
@@ -3573,6 +3574,7 @@ function dashHomeHTML(dsh){
       <div class="dk-fresh" style="color:${fc}"><i>${fs}</i>${esc(freshTxt)}</div>
     </div>
     <button class="dk-fichar" onclick="irA_fichaje()">🕐 Fichar</button>
+    <button class="dk-cli" onclick="irDominio('clientes', () => irA_clientes())" style="flex:0 0 auto;background:none;border:1px solid var(--dk-rule);color:var(--dk-ink);font-family:inherit;font-size:12px;letter-spacing:.03em;padding:9px 16px;cursor:pointer;margin-left:8px;">🪪 Clientes</button>
   </header>`;
 
   // ── 5 KPIs ──
@@ -3919,6 +3921,9 @@ async function loadHome() {
       <button class="home-fichar" onclick="irA_fichaje()" style="width:100%;display:flex;align-items:center;justify-content:center;gap:10px;margin:12px 0;padding:16px;border:0;border-radius:12px;background:var(--ok,#3c7a4a);color:#f0ebe0;font-family:var(--sans);font-size:16px;font-weight:800;letter-spacing:.02em;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.18);">
         <span style="font-size:20px;">🕐</span> Fichar · entrada, pausa y salida
       </button>
+      <button onclick="irDominio('clientes', () => irA_clientes())" style="width:100%;display:flex;align-items:center;justify-content:center;gap:10px;margin:0 0 12px;padding:14px;border:1px solid var(--line);border-radius:12px;background:none;color:var(--ink);font-family:var(--sans);font-size:15px;font-weight:700;cursor:pointer;">
+        <span style="font-size:18px;">🪪</span> Clientes · puntos y carnet
+      </button>
       ${esAdmin ? businessPulseHTML(kpis) : ""}
       <div class="home-sec">Lo importante ahora</div>
       ${homeImportantHTML(dec || {}, 4)}
@@ -3943,6 +3948,187 @@ async function loadHome() {
 // "Resumen del día" se fusionó con Análisis (una sola pantalla de números).
 // Se mantiene el nombre como alias por compatibilidad con enlaces antiguos.
 function irA_resumen(){ return irA_analisis(); }
+
+// ════════════════════════════════════════════════════════════════════════════
+// CLIENTES · CRM + fidelización (puntos). Identificar por código/QR, sumar y
+// canjear puntos, alta y búsqueda. El equipo atiende; la analítica es solo admin.
+// Prefijo cli* para no colisionar en el fichero único.
+// ════════════════════════════════════════════════════════════════════════════
+function cliEur(n){ return (Math.round((Number(n)||0)*100)/100).toFixed(2).replace(".",",")+" €"; }
+function irA_clientes(){
+  navReset(); openSection("clientes","Clientes");
+  window._cliVolver = irA_clientes;
+  if(!window._cli) window._cli = { vista:"inicio", ficha:null };
+  window._cli.vista = "inicio";
+  cliRender();
+}
+function cliRender(){
+  const v = (window._cli||{}).vista;
+  if(v==="ficha" && window._cli.ficha) return cliRenderFicha(window._cli.ficha);
+  if(v==="alta") return cliRenderAlta();
+  if(v==="analitica") return cliRenderAnalitica();
+  return cliRenderInicio();
+}
+function cliRenderInicio(){
+  const admin = mbdsEsAdmin();
+  setInner(`
+    <div class="lim-head"><div><div class="lim-eyebrow">Control M · fidelización</div><div class="lim-h">Clientes</div></div></div>
+    <div class="section-label" style="margin-top:14px;">Identificar cliente</div>
+    <div class="card">
+      <div class="card-meta" style="margin-bottom:8px;">Escribe el código del carnet del cliente para ver sus puntos y aplicarle el descuento.</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <input id="cli-cod" type="text" placeholder="código (8 letras)" maxlength="8" autocapitalize="characters" style="flex:1;min-width:140px;text-transform:uppercase;" onkeydown="if(event.key==='Enter')cliBuscarCodigo()">
+        <button class="btn-primary" onclick="cliBuscarCodigo()">Buscar</button>
+      </div>
+      <div id="cli-cod-msg" class="lim-prem-row" style="margin-top:8px;color:#b4503a;"></div>
+    </div>
+    <div class="card-actions" style="margin-top:12px;gap:8px;flex-wrap:wrap;">
+      <button class="btn-primary" onclick="window._cli.vista='alta';cliRender()">+ Nuevo cliente</button>
+      ${admin?`<button class="btn-ghost" onclick="window._cli.vista='analitica';cliRender()">Analítica</button>`:""}
+    </div>
+    <div class="section-label" style="margin-top:20px;">Buscar por nombre</div>
+    <div class="card">
+      <input id="cli-q" type="text" placeholder="nombre, teléfono, email…" style="width:100%;" oninput="cliBuscarLista(this.value)">
+      <div id="cli-lista" style="margin-top:8px;"></div>
+    </div>
+  `);
+  cliBuscarLista("");
+}
+async function cliBuscarCodigo(){
+  const cod = ((el("cli-cod")||{}).value||"").trim().toUpperCase();
+  const msg = el("cli-cod-msg");
+  if(cod.length < 4){ if(msg) msg.textContent = "Escribe el código completo."; return; }
+  try{
+    const c = await api("/clientes/codigo/"+encodeURIComponent(cod));
+    window._cli.ficha = c; window._cli.vista = "ficha"; cliRender();
+  }catch(e){ if(msg) msg.textContent = "No encuentro ese cliente."; }
+}
+async function cliBuscarLista(q){
+  try{
+    const lista = await api("/clientes?q="+encodeURIComponent(q||""));
+    const cont = el("cli-lista"); if(!cont) return;
+    if(!lista.length){ cont.innerHTML = `<div class="card-meta">Sin clientes${q?" para «"+esc(q)+"»":" todavía"}.</div>`; return; }
+    cont.innerHTML = lista.slice(0,30).map(c=>`<button onclick="cliAbrir('${esc(c.id)}')" style="width:100%;text-align:left;background:none;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:6px 0;color:var(--ink);cursor:pointer;display:flex;justify-content:space-between;gap:8px;align-items:baseline;font-family:inherit;">
+      <span style="font-weight:700;">${esc(c.nombre)}</span>
+      <span style="font-size:12px;color:var(--muted);">${c.puntos||0} pts · ${cliEur(c.valor_descuento)} · ${esc(c.codigo)}</span></button>`).join("");
+  }catch(e){}
+}
+async function cliAbrir(id){
+  try{ const c = await api("/clientes/"+id); window._cli.ficha=c; window._cli.vista="ficha"; cliRender(); }catch(e){}
+}
+function cliRenderFicha(c){
+  const ppe = c.regla ? c.regla.puntos_por_euro : 1, canje = c.regla ? c.regla.puntos_canje : 100;
+  setInner(`
+    <div class="lim-head"><div><div class="lim-eyebrow">cliente</div><div class="lim-h">${esc(c.nombre)}</div><div style="font-size:11px;color:var(--muted);margin-top:2px;">carnet ${esc(c.codigo)}${c.idioma?` · ${esc(c.idioma)}`:""}</div></div></div>
+    <div class="card" style="border-left:3px solid var(--olive);">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;">
+        <div><div style="font-size:30px;font-weight:800;color:var(--olive);">${c.puntos||0}</div><div class="card-meta">puntos</div></div>
+        <div style="text-align:right;"><div style="font-size:22px;font-weight:700;color:#3c7a4a;">${cliEur(c.valor_descuento)}</div><div class="card-meta">descuento disponible</div></div>
+      </div>
+    </div>
+    <div class="section-label" style="margin-top:16px;">Sumar puntos por compra</div>
+    <div class="card"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      <input id="cli-importe" type="number" min="0" step="0.01" inputmode="decimal" placeholder="importe €" style="flex:1;min-width:120px;">
+      <button class="btn-primary" onclick="cliAcreditar('${esc(c.id)}')">Sumar puntos</button>
+    </div><div class="card-meta" style="margin-top:6px;">Gana ${ppe} punto(s) por €.</div></div>
+    <div class="section-label" style="margin-top:16px;">Canjear descuento</div>
+    <div class="card"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      <input id="cli-euros" type="number" min="0" step="0.5" inputmode="decimal" placeholder="€ de descuento" style="flex:1;min-width:120px;">
+      <button class="btn-primary" onclick="cliCanjear('${esc(c.id)}')">Canjear</button>
+    </div><div class="card-meta" style="margin-top:6px;">Aplica el descuento en Ágora y confirma aquí para descontar sus puntos. ${canje} puntos = 1 €.</div></div>
+    <div id="cli-ficha-msg" class="lim-prem-row" style="margin-top:10px;"></div>
+    <div class="section-label" style="margin-top:16px;">Su carnet (QR)</div>
+    <div class="card" style="text-align:center;">
+      <img src="/qr?d=${encodeURIComponent(c.codigo)}&w=220" alt="QR del carnet" style="width:190px;height:190px;background:#fff;padding:8px;border-radius:8px;">
+      <div class="card-actions" style="margin-top:8px;justify-content:center;"><button class="btn-ghost" onclick="window.open('/carnet/'+encodeURIComponent('${esc(c.codigo)}'),'_blank')">Abrir carnet del cliente</button></div>
+    </div>
+    <div class="card-actions" style="margin-top:14px;"><button class="btn-ghost" onclick="window._cli.vista='inicio';cliRender()">← Volver</button></div>
+  `);
+}
+async function cliAcreditar(id){
+  const imp = parseFloat(((el("cli-importe")||{}).value)||"0")||0;
+  const msg = el("cli-ficha-msg");
+  if(!(imp>0)){ if(msg){ msg.style.color="#b4503a"; msg.textContent="Indica el importe de la compra."; } return; }
+  try{
+    const r = await api("/clientes/"+id+"/acreditar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({importe:imp})});
+    const c = await api("/clientes/"+id); window._cli.ficha=c; cliRender();
+    const m = el("cli-ficha-msg"); if(m){ m.style.color="#3c7a4a"; m.textContent=`+${r.ganados} puntos. Saldo ${r.saldo}.`; }
+  }catch(e){ if(msg){ msg.style.color="#b4503a"; msg.textContent=e.message; } }
+}
+async function cliCanjear(id){
+  const eur = parseFloat(((el("cli-euros")||{}).value)||"0")||0;
+  const msg = el("cli-ficha-msg");
+  if(!(eur>0)){ if(msg){ msg.style.color="#b4503a"; msg.textContent="Indica los € de descuento a canjear."; } return; }
+  try{
+    const r = await api("/clientes/"+id+"/canjear",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({euros:eur})});
+    const c = await api("/clientes/"+id); window._cli.ficha=c; cliRender();
+    const m = el("cli-ficha-msg"); if(m){ m.style.color="#3c7a4a"; m.textContent=`Descuento ${cliEur(r.euros_descuento)} (−${r.puntos_usados} pts). Aplícalo en Ágora.`; }
+  }catch(e){ if(msg){ msg.style.color="#b4503a"; msg.textContent=e.message; } }
+}
+function cliRenderAlta(){
+  setInner(`
+    <div class="lim-head"><div><div class="lim-eyebrow">fidelización</div><div class="lim-h">Nuevo cliente</div></div></div>
+    <div class="card">
+      <label class="lim-eyebrow" style="display:block;margin:6px 0 4px;">Nombre *</label>
+      <input id="na-nombre" type="text" style="width:100%;" placeholder="nombre del cliente">
+      <label class="lim-eyebrow" style="display:block;margin:10px 0 4px;">Teléfono</label>
+      <input id="na-tel" type="tel" style="width:100%;" placeholder="opcional">
+      <label class="lim-eyebrow" style="display:block;margin:10px 0 4px;">Email</label>
+      <input id="na-email" type="email" style="width:100%;" placeholder="opcional">
+      <label class="lim-eyebrow" style="display:block;margin:10px 0 4px;">Idioma preferido</label>
+      <input id="na-idioma" type="text" style="width:100%;" placeholder="p. ej. español, inglés, italiano">
+      <label class="lim-eyebrow" style="display:block;margin:10px 0 4px;">Cumpleaños (día y mes)</label>
+      <input id="na-cumple" type="text" style="width:100%;" placeholder="MM-DD (opcional)">
+      <label class="lim-eyebrow" style="display:block;margin:10px 0 4px;">Gustos</label>
+      <input id="na-gustos" type="text" style="width:100%;" placeholder="matcha, cold brew… (separados por coma)">
+      <label style="display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-size:12.5px;color:var(--muted);">
+        <input id="na-consent" type="checkbox" style="margin-top:3px;flex:0 0 auto;"> <span>El cliente acepta que guardemos sus datos para el programa de puntos (RGPD).</span></label>
+      <label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;font-size:12.5px;color:var(--muted);">
+        <input id="na-marketing" type="checkbox" style="margin-top:3px;flex:0 0 auto;"> <span>Acepta recibir novedades y ofertas (opcional).</span></label>
+    </div>
+    <div id="na-msg" class="lim-prem-row" style="margin-top:8px;color:#b4503a;"></div>
+    <div class="card-actions" style="margin-top:12px;gap:8px;">
+      <button class="btn-primary" onclick="cliCrear()">Crear cliente</button>
+      <button class="btn-ghost" onclick="window._cli.vista='inicio';cliRender()">Cancelar</button>
+    </div>
+  `);
+}
+async function cliCrear(){
+  const nombre = (((el("na-nombre")||{}).value)||"").trim();
+  const msg = el("na-msg");
+  if(!nombre){ if(msg) msg.textContent="Indica el nombre."; return; }
+  const gustos = (((el("na-gustos")||{}).value)||"").split(",").map(s=>s.trim()).filter(Boolean);
+  const body = {
+    nombre, telefono:(((el("na-tel")||{}).value)||"").trim(), email:(((el("na-email")||{}).value)||"").trim(),
+    idioma:(((el("na-idioma")||{}).value)||"").trim(), cumpleanos:(((el("na-cumple")||{}).value)||"").trim(), gustos,
+    consentimiento:{ datos: !!((el("na-consent")||{}).checked), marketing: !!((el("na-marketing")||{}).checked) },
+  };
+  try{
+    const c = await api("/clientes",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    window._cli.ficha=c; window._cli.vista="ficha"; cliRender();
+  }catch(e){ if(msg) msg.textContent=e.message; }
+}
+async function cliRenderAnalitica(){
+  setInner(`<div class="lim-head"><div><div class="lim-eyebrow">fidelización</div><div class="lim-h">Analítica de clientes</div></div></div><div id="cli-ana"><div class="card-meta">Cargando…</div></div><div class="card-actions" style="margin-top:14px;"><button class="btn-ghost" onclick="window._cli.vista='inicio';cliRender()">← Volver</button></div>`);
+  try{
+    const a = await api("/clientes/analitica");
+    const row = (k,v)=>`<tr><td class="n">${esc(k)}</td><td class="q">${esc(String(v))}</td></tr>`;
+    const nac = (a.por_nacionalidad||[]).map(x=>row(x.nacionalidad, x.n)).join("") || row("—","");
+    const gus = (a.top_gustos||[]).map(x=>row(x.gusto, x.n)).join("") || row("—","");
+    const cum = (a.cumples_mes||[]).map(x=>`<div class="lim-prem-row"><b>${esc(x.nombre)}</b> · ${esc(x.cumpleanos||"")}</div>`).join("") || `<div class="card-meta">ninguno este mes</div>`;
+    const top = (a.top_clientes||[]).map(x=>`<tr><td class="n">${esc(x.nombre)}</td><td class="q">${cliEur(x.total_gastado)} · ${x.puntos} pts · ${x.visitas} visitas</td></tr>`).join("") || row("—","");
+    const cont = el("cli-ana"); if(cont) cont.innerHTML = `
+      <div class="card"><div class="lim-param"><div><b>${a.total_clientes}</b><span>clientes</span></div><div><b>${a.puntos_en_circulacion}</b><span>puntos vivos</span></div></div></div>
+      <div class="section-label" style="margin-top:14px;">Por idioma / nacionalidad</div>
+      <div class="card"><table class="lim-tab"><tbody>${nac}</tbody></table></div>
+      <div class="section-label" style="margin-top:14px;">Cumpleaños este mes</div>
+      <div class="card">${cum}</div>
+      <div class="section-label" style="margin-top:14px;">Gustos más frecuentes</div>
+      <div class="card"><table class="lim-tab"><tbody>${gus}</tbody></table></div>
+      <div class="section-label" style="margin-top:14px;">Mejores clientes</div>
+      <div class="card"><table class="lim-tab"><tbody>${top}</tbody></table></div>`;
+  }catch(e){ const cont=el("cli-ana"); if(cont) cont.innerHTML = `<div class="lim-prem-row" style="color:#b4503a;">${esc(e.message)}</div>`; }
+}
 
 // ════════════════════════════════════════════════════════════════════════════
 // MBDS · MATERIA BEVERAGE DESIGN SYSTEM · laboratorio de bebidas

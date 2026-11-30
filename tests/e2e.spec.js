@@ -2394,3 +2394,41 @@ test("limpiar catálogo: la vista se abre sin errores y Gastos fijos es accesibl
   await expect(page.locator("text=Costes fijos").first()).toBeVisible({ timeout: 15000 });
   expect(errors, "sin errores de JS").toEqual([]);
 });
+
+test("clientes: alta, sumar y canjear puntos, identificar por código y carnet público", async ({ page, request }) => {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await login(page);
+  await page.evaluate(() => irA_clientes());
+  await expect(page.locator(".lim-h")).toContainText(/Clientes/);
+  // Alta de cliente nuevo.
+  await page.evaluate(() => { window._cli.vista = "alta"; cliRender(); });
+  await page.fill("#na-nombre", "Cliente Test E2E");
+  await page.fill("#na-idioma", "italiano");
+  await page.fill("#na-gustos", "matcha, cold brew");
+  await page.click("#na-consent");
+  await page.evaluate(() => cliCrear());
+  await expect(page.locator(".lim-h")).toContainText(/Cliente Test E2E/);
+  const codigo = await page.evaluate(() => window._cli.ficha.codigo);
+  expect(codigo).toMatch(/^[A-Z2-9]{8}$/);
+  // Sumar puntos por una compra de 300 € (1 punto/€).
+  await page.fill("#cli-importe", "300");
+  await page.evaluate(() => cliAcreditar(window._cli.ficha.id));
+  await expect(page.locator("#cli-ficha-msg")).toContainText(/\+300 puntos/);
+  // Canjear 2 € de descuento (200 puntos).
+  await page.fill("#cli-euros", "2");
+  await page.evaluate(() => cliCanjear(window._cli.ficha.id));
+  await expect(page.locator("#cli-ficha-msg")).toContainText(/Descuento 2,00/);
+  // Identificar por código (como en caja).
+  await page.evaluate(() => { window._cli.vista = "inicio"; cliRender(); });
+  await page.fill("#cli-cod", codigo.toLowerCase());
+  await page.evaluate(() => cliBuscarCodigo());
+  await expect(page.locator(".lim-h")).toContainText(/Cliente Test E2E/);
+  // Carnet público (sin sesión): muestra nombre y puntos, nunca datos sensibles.
+  const carnet = await request.get(`/carnet/${codigo}`);
+  expect(carnet.status()).toBe(200);
+  const html = await carnet.text();
+  expect(html).toContain("Cliente Test E2E");
+  expect(html).toContain("tu carnet");
+  expect(errors, "sin errores de JS").toEqual([]);
+});

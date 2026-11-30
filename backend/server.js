@@ -444,6 +444,7 @@ app.use("/api/pagos", require("./routes/pagos"));
 app.use("/api/etiquetas", require("./routes/etiquetas"));
 app.use("/api/mermas", require("./routes/mermas")); // mermas: registro rápido por producto (escribe en `ajustes`, única fuente)
 app.use("/api/carta", require("./routes/carta"));
+app.use("/api/clientes", require("./routes/clientes")); // CRM + fidelización (puntos)
 app.use("/api/reportes", require("./routes/reportes"));
 app.use("/api/ventas", require("./routes/ventas"));
 app.use("/api/cierre-caja", require("./routes/cierre-caja"));

@@ -20,7 +20,7 @@ const CATALOGO = [
   ["Cortado", "bebida", 2.00], ["Flatwhite", "bebida", 2.20], ["Capuccino", "bebida", 2.20],
   ["Latte", "bebida", 2.60], ["Iced Latte", "bebida", 2.80], ["Coldbrew", "bebida", 3.50],
   ["Leche de avena", "bebida", 0.40], ["Leche de coco", "bebida", 0.40], ["Leche fresca", "bebida", 0.00],
-  ["Crunch origen", "comida", 5.20], ["Crunch equilibrio", "comida", 6.50], ["Crunch colección", "comida", 6.50],
+  ["Crunch origen", "comida", 5.20], ["Crunch equilibrio", "comida", 6.50], ["Crunch colección", "comida", 7.50],
   ["Tosta origen", "comida", 3.50], ["Tosta equilibrio", "comida", 4.80], ["Tosta colección", "comida", 4.50],
   ["Dulce origen", "comida", 2.40], ["Dulce equilibrio", "comida", 3.20], ["Dulce colección", "comida", 3.80],
   ["Iced matcha origen", "bebida", 3.60], ["Etiopía", "bebida", 0.30], ["Brasil", "bebida", 0.00],
@@ -80,13 +80,22 @@ const FLAG_MATCHA = "productos_agora_matcha_latte_v2";
 // PVP que edites a mano). Mismos números que el CATALOGO de arriba (fuente única).
 const PRECIOS_CARTA_NOV2026 = [
   ["Capuccino", 2.20], ["Iced Latte", 2.80],
-  ["Crunch origen", 5.20], ["Crunch equilibrio", 6.50], ["Crunch colección", 6.50],
+  ["Crunch origen", 5.20], ["Crunch equilibrio", 6.50], ["Crunch colección", 7.50],
   ["Tosta colección", 4.50],
   ["Dulce origen", 2.40], ["Dulce equilibrio", 3.20],
   ["Limonada origen", 3.00], ["Limonada equilibrio", 3.00], ["Limonada colección", 3.00],
   ["Matcha latte", 3.50],
 ];
 const FLAG_PRECIOS = "productos_precios_carta_nov2026";
+
+// CORRECCIONES puntuales de PVP mal cargados en un lote anterior. Como el Bloque 5
+// ya corrió en producción (su flag impide repetirlo), cambiar su lista no basta:
+// esta corrección lleva su PROPIO flag y pisa SOLO el/los productos indicados.
+//   · Crunch colección: se cargó 6,50 € por error; el PVP final (fundadora) es 7,50 €.
+const CORRECCIONES_PVP = [
+  ["Crunch colección", 7.50],
+];
+const FLAG_CORRECCIONES = "productos_precios_correccion_v1_crunch_coleccion_750";
 
 // Aplica el lote sobre el store dado (inyectable para tests). Idempotente por flag.
 // No duplica: si ya existe un producto cuya clave/nombre coincide (sin distinguir
@@ -194,6 +203,28 @@ function aplicar(st) {
     ranAny = true;
   }
 
+  // Bloque 6 (independiente) · CORRECCIONES puntuales de PVP mal cargados en un lote
+  // anterior cuyo flag ya impide repetirlo (en producción el Bloque 5 ya corrió, así
+  // que cambiar su lista no basta). Misma lógica de casado que el Bloque 5 (id
+  // derivado o nombre/clave/agora_ref normalizados). Solo toca lo listado. Por flag.
+  if (!hechos.has(FLAG_CORRECCIONES)) {
+    const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim();
+    const productos = st.readAll("productos") || [];
+    CORRECCIONES_PVP.forEach(([nombre, precio]) => {
+      const idEsperado = "prod-agora-" + slug(nombre);
+      const n = norm(nombre);
+      productos.forEach((p) => {
+        const casa = p.id === idEsperado || [p.clave, p.nombre, p.agora_ref].some((k) => norm(k) === n);
+        if (casa && Number(p.precio_venta) !== precio) {
+          st.update("productos", p.id, { precio_venta: precio });
+          precios++;
+        }
+      });
+    });
+    st.insert("config", { id: FLAG_CORRECCIONES, hecho: true, fecha: new Date().toISOString() });
+    ranAny = true;
+  }
+
   return { creados, costes: costesTocados, precios, ranAny };
 }
 
@@ -206,4 +237,4 @@ async function seedProductosAgora() {
   }
 }
 
-module.exports = { seedProductosAgora, aplicar, CATALOGO, FLAG, COSTES_REALES, FLAG_COSTES, PRECIOS_CARTA_NOV2026, FLAG_PRECIOS };
+module.exports = { seedProductosAgora, aplicar, CATALOGO, FLAG, COSTES_REALES, FLAG_COSTES, PRECIOS_CARTA_NOV2026, FLAG_PRECIOS, CORRECCIONES_PVP, FLAG_CORRECCIONES };

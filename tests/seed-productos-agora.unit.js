@@ -2,7 +2,7 @@
 // tenía (nombre exacto de Ágora + PVP), sin duplicar los existentes y sin
 // inventar escandallo. Ejecutar: node tests/seed-productos-agora.unit.js
 const assert = require("assert");
-const { aplicar, CATALOGO, FLAG, PRECIOS_CARTA_NOV2026, FLAG_PRECIOS } = require("../backend/seed-productos-agora");
+const { aplicar, CATALOGO, FLAG, PRECIOS_CARTA_NOV2026, FLAG_PRECIOS, CORRECCIONES_PVP, FLAG_CORRECCIONES } = require("../backend/seed-productos-agora");
 
 let fallos = 0;
 function test(n, fn) { try { fn(); console.log("  ✓ " + n); } catch (e) { fallos++; console.error("  ✗ " + n + "\n    " + e.message); } }
@@ -130,7 +130,7 @@ test("ajuste de precios carta nov-2026: fija el PVP nuevo sobre productos ya exi
   assert.strictEqual(r.precios, 4, "ajusta 4 PVP (capuccino, limonada, crunch col., matcha heredado)");
   assert.strictEqual(data.productos.find((p) => p.id === "prod-agora-capuccino").precio_venta, 2.20);
   assert.strictEqual(data.productos.find((p) => p.id === "prod-agora-limonada-origen").precio_venta, 3.00);
-  assert.strictEqual(data.productos.find((p) => p.id === "prod-agora-crunch-coleccion").precio_venta, 6.50);
+  assert.strictEqual(data.productos.find((p) => p.id === "prod-agora-crunch-coleccion").precio_venta, 7.50);
   assert.strictEqual(data.productos.find((p) => p.id === "prod-005").precio_venta, 3.50, "también la variante heredada por nombre");
   assert.strictEqual(data.productos.find((p) => p.id === "prod-agora-cortado").precio_venta, 2.00, "NO toca lo que no cambia");
   // Idempotente: una segunda pasada no vuelve a tocar nada.
@@ -138,6 +138,35 @@ test("ajuste de precios carta nov-2026: fija el PVP nuevo sobre productos ya exi
   assert.strictEqual(r2.precios, 0);
   assert.strictEqual(r2.ranAny, false);
   assert.ok(data.config.some((c) => c.id === FLAG_PRECIOS), "marca su flag");
+});
+
+test("corrección Bloque 6: pisa el PVP de Crunch colección a 7,50 aunque el lote de precios ya corriera", () => {
+  // Producción real: TODOS los flags de precios ya están puestos (Bloque 5 incluido)
+  // y el producto ACTIVO (id sin prefijo "agora-") quedó con el 6,50 mal cargado. La
+  // corrección debe casar por NOMBRE y dejarlo en 7,50 sin tocar nada más.
+  const data = {
+    productos: [
+      { id: "prod-crunch-coleccion",  clave: "Crunch colección",  nombre: "Crunch colección",  agora_ref: "Crunch colección",  precio_venta: 6.50, ingredientes: [{}] },
+      { id: "prod-crunch-equilibrio", clave: "Crunch equilibrio", nombre: "Crunch equilibrio", agora_ref: "Crunch equilibrio", precio_venta: 6.50, ingredientes: [{}] }, // NO cambia
+    ],
+    config: [
+      { id: FLAG }, { id: "productos_agora_seed_v2_extra" }, { id: "productos_agora_matcha_latte_v2" },
+      { id: "productos_agora_costes_v1" }, { id: FLAG_PRECIOS },
+    ],
+  };
+  const st = fakeStore(data);
+  const r = aplicar(st);
+  assert.ok(r.ranAny, "corre la corrección");
+  assert.strictEqual(r.precios, 1, "corrige exactamente 1 PVP (Crunch colección)");
+  assert.strictEqual(data.productos.find((p) => p.id === "prod-crunch-coleccion").precio_venta, 7.50, "Crunch colección a 7,50");
+  assert.strictEqual(data.productos.find((p) => p.id === "prod-crunch-equilibrio").precio_venta, 6.50, "NO toca equilibrio");
+  // Idempotente: segunda pasada no cambia nada.
+  const r2 = aplicar(st);
+  assert.strictEqual(r2.precios, 0);
+  assert.strictEqual(r2.ranAny, false);
+  assert.ok(data.config.some((c) => c.id === FLAG_CORRECCIONES), "marca su flag");
+  // La lista de correcciones apunta de verdad a 7,50.
+  assert.strictEqual(CORRECCIONES_PVP.find(([n]) => n === "Crunch colección")[1], 7.50);
 });
 
 test("la lista de precios nov-2026 coincide con el CATALOGO base (fuente única)", () => {

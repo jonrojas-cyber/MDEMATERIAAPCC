@@ -40,7 +40,7 @@ const FILES = [
   "stock-ledger", "conciliacion-diaria", "fiabilidad", "informe-consistencia", "pin-obligatorio",
   "fiscal", "escandallos-base", "carta", "auditoria-foodcost", "auditoria-escandallos",
   "proveedores-archivar", "pedidos-propuesta", "asistente", "recepciones-roles", "nominas", "compresion",
-  "clientes",
+  "clientes", "cierre-diario",
 ].map((n) => `tests/${n}.unit.js`);
 
 const ROOT = path.join(__dirname, "..");

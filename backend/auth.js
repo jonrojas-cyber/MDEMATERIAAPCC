@@ -62,6 +62,7 @@ const EQUIPO_ALLOWED = new Set([
   "recepciones", // el equipo recibe el reparto (albaranes); importes de compra ocultos al equipo
   "mermas", // mermas: el equipo registra la merma (sin ver coste); resumen económico gated a admin
   "cierre-caja", // cierre de caja: responsable/empleado cuentan y cierran (acciones sensibles gated dentro)
+  "cierre-diario", // checklist de cierre del local: lo hace el equipo; el historial/detalle va gated a admin en la ruta
   "turnos", // cuadrante de turnos: el equipo ve su horario y función (sin dinero); editar es admin
   "fichaje", // reloj de fichaje: la tablet del local ficha entrada/salida/pausa (resumen real-vs-plan gated a admin)
   "equipo", // hub de Equipo (une turnos/fichaje/ausencias/tablón/incidencias) — sin dinero

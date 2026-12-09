@@ -2432,3 +2432,53 @@ test("clientes: alta, sumar y canjear puntos, identificar por código y carnet p
   expect(html).toContain("tu carnet");
   expect(errors, "sin errores de JS").toEqual([]);
 });
+
+test("cierre diario: checklist secuencial, orden forzado en servidor y aviso real a Jon", async ({ page, request }) => {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await login(page); // admin; cualquier usuario autenticado puede ejecutar el cierre
+  await page.evaluate(() => irA_cierreDiario());
+  await page.waitForFunction(() => window._cie && window._cie.estado);
+  // Si no está iniciado, se empieza (botón grande "Empezar el cierre").
+  if (await page.evaluate(() => window._cie.estado.estado) === "sin_iniciar") {
+    await page.click(".cie-start");
+    await page.waitForFunction(() => window._cie.estado.estado === "pendiente");
+  }
+  // Interfaz: tareas siguientes BLOQUEADAS y botón claro de la tarea actual.
+  if (await page.evaluate(() => window._cie.estado.estado) === "pendiente") {
+    expect(await page.locator(".cie-task.bloqueada").count()).toBeGreaterThan(0);
+    await expect(page.locator(".cie-confirm")).toHaveText(/Confirmar y continuar/);
+  }
+  // CONTROL EN EL SERVIDOR (no solo botones): saltarse el orden por API → 409.
+  const ses = await (await request.post("/api/auth/login", { data: { usuario: "Moni", pin: "3333" } })).json();
+  const hechas = await page.evaluate(() => window._cie.estado.completadas_n);
+  if (hechas < 44) {
+    const salto = await request.post("/api/cierre-diario/tarea", { headers: { Authorization: "Bearer " + ses.token }, data: { n: hechas + 5 } });
+    expect(salto.status()).toBe(409);
+  }
+  // Confirmar la tarea actual desde la UI: avanza y registra "Hecha por …".
+  const nActual = await page.evaluate(() => window._cie.estado.tarea_actual && window._cie.estado.tarea_actual.n);
+  if (nActual) {
+    await page.evaluate((n) => cieConfirmar(n), nActual);
+    await page.waitForFunction((n) => window._cie.estado.completadas_n >= n, nActual);
+    await expect(page.locator(".cie-task.hecha").first()).toContainText(/Hecha por/);
+  }
+  // Completar el resto EN ORDEN por API (rápido), respetando el servidor.
+  for (let guard = 0; guard < 60; guard++) {
+    const st = await (await request.get("/api/cierre-diario", { headers: { Authorization: "Bearer " + ses.token } })).json();
+    if (st.estado === "completado") break;
+    const r = await request.post("/api/cierre-diario/tarea", { headers: { Authorization: "Bearer " + ses.token }, data: { n: st.tarea_actual.n } });
+    expect(r.ok()).toBeTruthy();
+  }
+  // La UI refleja el cierre completado y el estado REAL del aviso (sin falso "enviado").
+  await page.evaluate(() => cieCargar());
+  await page.waitForFunction(() => window._cie.estado && window._cie.estado.estado === "completado");
+  await expect(page.locator(".cie-wrap")).toContainText(/Cierre completado/);
+  await expect(page.locator(".cie-wrap")).toContainText(/48\/48/);
+  const notifTxt = await page.locator(".cie-notif").innerText();
+  expect(notifTxt).not.toContain("Aviso enviado a Jon"); // sin dispositivos de Jon no se finge envío
+  // Historial para dirección (admin).
+  await page.evaluate(() => irA_cieHistorial());
+  await expect(page.locator(".cie-wrap")).toContainText(/Cierres del local/);
+  expect(errors, "sin errores de JS").toEqual([]);
+});

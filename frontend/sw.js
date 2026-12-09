@@ -8,7 +8,7 @@
 //   · Estáticos propios (iconos, fuentes, manifest): caché primero, red de apoyo.
 //   · /api, /tpv, /avisos, /facturas, /etiqueta y terceros: NUNCA se cachean
 //     (datos, finanzas, admin) — passthrough directo a la red.
-const CACHE = "control-m-shell-v1";
+const CACHE = "control-m-shell-v2";
 const SHELL = ["/", "/index.html", "/manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {
@@ -96,10 +96,15 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const url = (event.notification.data && event.notification.data.url) || "/";
+  const esDeep = !!url && url !== "/"; // p. ej. el detalle de un cierre (?cierre=<id>)
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
       for (const c of list) {
-        if ("focus" in c) return c.focus();
+        if ("focus" in c) {
+          // En un enlace profundo, enfoca Y navega la ventana ya abierta al detalle.
+          if (esDeep && c.navigate) return c.focus().then(() => c.navigate(url).catch(() => {}));
+          return c.focus();
+        }
       }
       if (self.clients.openWindow) return self.clients.openWindow(url);
     })

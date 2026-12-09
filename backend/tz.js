@@ -32,4 +32,24 @@ function fechaLocal(iso) {
   return p ? `${p.year}-${p.month}-${p.day}` : null;
 }
 
-module.exports = { TZ, partes, horaDecimal, fechaLocal };
+// Fecha y hora para MOSTRAR en la zona de Málaga: "DD/MM/YYYY HH:MM" (sin
+// segundos) o "DD/MM/YYYY HH:MM:SS" (con) — nunca con getHours()/getDate() a pelo.
+function fechaHora(iso, conSegundos) {
+  const p = partes(iso);
+  if (!p) return "";
+  const base = `${p.day}/${p.month}/${p.year} ${p.hour}:${p.minute}`;
+  return conSegundos ? `${base}:${p.second}` : base;
+}
+
+// Duración legible a partir de milisegundos (p. ej. "1 h 23 min", "12 min 4 s").
+function duracion(ms) {
+  const s = Math.max(0, Math.round(Number(ms) || 0) / 1000);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const seg = Math.floor(s % 60);
+  if (h > 0) return `${h} h ${m} min`;
+  if (m > 0) return `${m} min ${seg} s`;
+  return `${seg} s`;
+}
+
+module.exports = { TZ, partes, horaDecimal, fechaLocal, fechaHora, duracion };

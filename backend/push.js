@@ -47,14 +47,19 @@ function listSubs() {
   return store.readAll("push_subs");
 }
 
-// Guarda (o actualiza) una suscripción del navegador.
-function guardarSub(sub) {
+// Guarda (o actualiza) una suscripción del navegador. Si se pasa `usuarioKey`
+// (p. ej. req.user.key), la suscripción queda ASOCIADA a ese usuario para poder
+// dirigirle avisos concretos (enviarAUsuario); si no, queda sin dueño (solo la
+// alcanza enviarATodos). No se pierde el dueño previo al re-suscribir el mismo
+// dispositivo si esta vez no viene (se conserva el que tuviera).
+function guardarSub(sub, usuarioKey) {
   if (!sub || !sub.endpoint || !sub.keys) throw new Error("Suscripción inválida");
   const subs = store.readAll("push_subs");
   const idx = subs.findIndex((s) => s.endpoint === sub.endpoint);
   const rec = { id: sub.endpoint, endpoint: sub.endpoint, keys: sub.keys, creado_en: new Date().toISOString() };
+  if (usuarioKey) rec.usuario_key = String(usuarioKey);
   if (idx === -1) subs.push(rec);
-  else subs[idx] = { ...subs[idx], ...rec };
+  else subs[idx] = { ...subs[idx], ...rec, usuario_key: usuarioKey ? String(usuarioKey) : subs[idx].usuario_key };
   store.writeAll("push_subs", subs);
   return { dispositivos: subs.length };
 }
@@ -70,10 +75,9 @@ function borrarSub(endpoint) {
 // "normal"|"high"), topic (colapsa avisos del mismo tema) }. Por defecto el push
 // vive 4 semanas: para un "retira" eso haría que un aviso llegara caduco días
 // después (pwa.2); por eso sv-timers pasa un TTL corto y urgencia alta.
-async function enviarATodos(payload, opciones = {}) {
+async function _enviarLista(subs, payload, opciones = {}) {
   loadKeys();
-  const subs = store.readAll("push_subs");
-  if (!subs.length) return { enviados: 0, fallidos: 0, total: 0, eliminados: 0 };
+  if (!subs.length) return { enviados: 0, fallidos: 0, total: 0, eliminados: 0, ultimo_error: null };
   const data = JSON.stringify(payload);
   const opts = {};
   if (opciones.ttl != null) opts.TTL = Number(opciones.ttl);
@@ -81,6 +85,7 @@ async function enviarATodos(payload, opciones = {}) {
   if (opciones.topic) opts.topic = String(opciones.topic).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32);
   let enviados = 0;
   let fallidos = 0;
+  let ultimo_error = null;
   const muertos = [];
   await Promise.all(
     subs.map(async (s) => {
@@ -89,6 +94,7 @@ async function enviarATodos(payload, opciones = {}) {
         enviados++;
       } catch (e) {
         fallidos++;
+        ultimo_error = (e && e.statusCode ? `HTTP ${e.statusCode}` : (e && e.message)) || "error";
         if (e.statusCode === 404 || e.statusCode === 410) muertos.push(s.endpoint);
       }
     })
@@ -99,11 +105,32 @@ async function enviarATodos(payload, opciones = {}) {
       store.readAll("push_subs").filter((s) => !muertos.includes(s.endpoint))
     );
   }
-  return { enviados, fallidos, total: subs.length, eliminados: muertos.length };
+  return { enviados, fallidos, total: subs.length, eliminados: muertos.length, ultimo_error };
+}
+
+// Envía una notificación a TODOS los dispositivos suscritos. Limpia los muertos.
+async function enviarATodos(payload, opciones = {}) {
+  return _enviarLista(store.readAll("push_subs"), payload, opciones);
+}
+
+// Envía SOLO a los dispositivos asociados a un usuario concreto (por usuario_key).
+// Devuelve además `sin_dispositivos: true` cuando ese usuario no tiene ninguna
+// suscripción asociada (no se puede avisarle con la app cerrada todavía).
+async function enviarAUsuario(usuarioKey, payload, opciones = {}) {
+  const k = String(usuarioKey || "");
+  const subs = store.readAll("push_subs").filter((s) => s.usuario_key === k);
+  const r = await _enviarLista(subs, payload, opciones);
+  return { ...r, sin_dispositivos: subs.length === 0 };
+}
+
+// ¿Tiene este usuario algún dispositivo suscrito para avisos?
+function usuarioTieneDispositivos(usuarioKey) {
+  const k = String(usuarioKey || "");
+  return store.readAll("push_subs").some((s) => s.usuario_key === k);
 }
 
 function disponible() {
   return listSubs().length > 0;
 }
 
-module.exports = { getPublicKey, guardarSub, borrarSub, enviarATodos, disponible, listSubs };
+module.exports = { getPublicKey, guardarSub, borrarSub, enviarATodos, enviarAUsuario, usuarioTieneDispositivos, disponible, listSubs };

@@ -465,6 +465,7 @@ app.use("/api/clientes", require("./routes/clientes")); // CRM + fidelización (
 app.use("/api/reportes", require("./routes/reportes"));
 app.use("/api/ventas", require("./routes/ventas"));
 app.use("/api/cierre-caja", require("./routes/cierre-caja"));
+app.use("/api/cierre-diario", require("./routes/cierre-diario")); // checklist de cierre del local (48 tareas secuenciales); historial/detalle gated a admin
 app.use("/api/avisos", require("./routes/avisos"));
 app.use("/api/mbds", require("./routes/mbds")); // laboratorio de bebidas (MBDS)
 app.use("/api/turnos", require("./routes/turnos")); // cuadrante de turnos del equipo (lectura equipo, edición admin)
@@ -649,6 +650,8 @@ store
     } catch (e) { console.error("No se pudo limpiar la producción:", e.message); }
     // Reprograma los temporizadores de producción pendientes (avisos push).
     try { require("./sv-timers").init(); } catch (e) {}
+    // Reprograma los avisos de cierre pendientes de entregar a Jon (reintento fiable).
+    try { require("./cierre-notify").init(); } catch (e) {}
 
     const server = app.listen(PORT, () => {
       console.log(`Control M · Producción escuchando en http://localhost:${PORT}`);

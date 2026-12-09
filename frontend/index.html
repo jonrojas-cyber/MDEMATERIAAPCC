@@ -3575,6 +3575,7 @@ function dashHomeHTML(dsh){
     </div>
     <button class="dk-fichar" onclick="irA_fichaje()">🕐 Fichar</button>
     <button class="dk-cli" onclick="irDominio('clientes', () => irA_clientes())" style="flex:0 0 auto;background:none;border:1px solid var(--dk-rule);color:var(--dk-ink);font-family:inherit;font-size:12px;letter-spacing:.03em;padding:9px 16px;cursor:pointer;margin-left:8px;">🪪 Clientes</button>
+    <button class="dk-cli" onclick="irA_cieHistorial()" style="flex:0 0 auto;background:none;border:1px solid var(--dk-rule);color:var(--dk-ink);font-family:inherit;font-size:12px;letter-spacing:.03em;padding:9px 16px;cursor:pointer;margin-left:8px;">🌙 Cierres</button>
   </header>`;
 
   // ── 5 KPIs ──
@@ -3891,14 +3892,14 @@ async function loadHome() {
   }
   try { document.getElementById("screen-home").classList.remove("home-ceo"); } catch (e) {}
   try {
-    const [d, dec, aper, cier] = await Promise.all([api("/inicio"), api("/decisiones").catch(() => null), api("/apertura").catch(() => ({pasos:{}})), api("/apertura?rutina=cierre").catch(() => ({pasos:{}}))]);
+    const [d, dec, aper, cier] = await Promise.all([api("/inicio"), api("/decisiones").catch(() => null), api("/apertura").catch(() => ({pasos:{}})), api("/cierre-diario").catch(() => null)]);
     const u = getUser();
     const aperHechos = Object.keys((aper&&aper.pasos)||{}).length, aperTotal = APERTURA_PASOS.length;
     const aperCompleta = aperHechos >= aperTotal;
-    const cierHechos = Object.keys((cier&&cier.pasos)||{}).length, cierTotal = CIERRE_PASOS.length;
-    const cierCompleta = cierHechos >= cierTotal;
+    const cierHechos = (cier && cier.completadas_n) || 0, cierTotal = (cier && cier.total) || 48;
+    const cierCompleta = !!(cier && cier.estado === "completado");
     // El cierre aparece por la tarde o si ya se ha empezado.
-    const mostrarCierre = new Date().getHours() >= 15 || cierHechos > 0;
+    const mostrarCierre = new Date().getHours() >= 15 || cierHechos > 0 || !!(cier && cier.estado && cier.estado !== "sin_iniciar");
     const esAdmin = u && u.rol === "admin";
     const caducados = d.alertas ? d.alertas.caducados.length : 0;
     const pendPrep = (d.preparar||[]).length, pendPedir = (d.pedir||[]).length;
@@ -3934,7 +3935,7 @@ async function loadHome() {
           <span class="rfrac">${aperHechos}/${aperTotal}</span>
         </button>
         ${mostrarCierre?`<button class="rrow" onclick="irA_cierre()">
-          <span class="rlbl">Cierre del local ${(cier&&cier.responsables&&cier.responsables.length)?`<span>· cierra ${esc(cier.responsables[0].persona)}</span>`:(cierCompleta?`<span>· hecho</span>`:`<span>· faltan ${cierTotal-cierHechos}</span>`)}</span>
+          <span class="rlbl">Cierre del local ${(cier&&cier.iniciado_por&&cier.iniciado_por.nombre)?`<span>· ${esc(cier.iniciado_por.nombre)}</span>`:(cierCompleta?`<span>· hecho</span>`:`<span>· faltan ${cierTotal-cierHechos}</span>`)}</span>
           <span class="rmeter"><i style="width:${cierPct}%"></i></span>
           <span class="rfrac">${cierHechos}/${cierTotal}</span>
         </button>`:""}
@@ -4128,6 +4129,275 @@ async function cliRenderAnalitica(){
       <div class="section-label" style="margin-top:14px;">Mejores clientes</div>
       <div class="card"><table class="lim-tab"><tbody>${top}</tbody></table></div>`;
   }catch(e){ const cont=el("cli-ana"); if(cont) cont.innerHTML = `<div class="lim-prem-row" style="color:#b4503a;">${esc(e.message)}</div>`; }
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// CIERRE DIARIO · checklist secuencial y obligatorio del cierre del local (48
+// tareas en orden). El empleado va una a una: la siguiente se desbloquea solo al
+// confirmar la anterior (control reforzado en el servidor). Al terminar las 48 se
+// avisa a Jon automáticamente. Estética de marca: arena #ece2d0, oliva #4a5a2e.
+// Prefijo cie* para no colisionar en el fichero único.
+// ════════════════════════════════════════════════════════════════════════════
+function cieEstilo(){
+  if(document.getElementById("cie-css")) return;
+  const s=document.createElement("style"); s.id="cie-css";
+  s.textContent=`
+  .cie-wrap{--arena:#ece2d0;--oliva:#4a5a2e;--oliva-d:#3a4722;background:var(--arena);color:#2b2a22;border-radius:16px;padding:14px 14px 18px;margin-top:4px;}
+  .cie-sub{font-size:12.5px;color:#5f5d4e;margin:2px 0 12px;}
+  .cie-meta{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0;}
+  .cie-metacell{background:#ffffffaa;border-radius:10px;padding:9px 11px;}
+  .cie-metacell span{display:block;font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:#7a7866;}
+  .cie-metacell b{font-size:15px;color:var(--oliva);font-variant-numeric:tabular-nums;}
+  .cie-progwrap{margin:6px 0 2px;}
+  .cie-progbar{height:12px;background:#0000001a;border-radius:7px;overflow:hidden;}
+  .cie-progbar i{display:block;height:100%;background:var(--oliva);border-radius:7px;transition:width .3s;}
+  .cie-bloque{font-weight:800;color:var(--oliva);text-transform:uppercase;letter-spacing:.07em;font-size:12px;margin:18px 0 6px;display:flex;align-items:center;gap:8px;}
+  .cie-bloque .ck{font-size:11px;color:#7a7866;font-weight:700;letter-spacing:0;text-transform:none;}
+  .cie-aviso{background:#b5321f14;border:1px solid #b5321f55;color:#8a2a18;border-radius:10px;padding:9px 11px;font-size:13px;font-weight:700;margin-bottom:8px;display:flex;gap:8px;}
+  .cie-task{display:flex;gap:11px;align-items:flex-start;background:#fff;border:1px solid #00000012;border-radius:12px;padding:12px;margin:7px 0;}
+  .cie-task .num{flex:0 0 auto;width:28px;height:28px;border-radius:50%;background:#0000000f;color:#7a7866;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;}
+  .cie-task .txt{flex:1;font-size:15.5px;line-height:1.38;}
+  .cie-task .quien{font-size:11.5px;color:#6b6a5a;margin-top:4px;}
+  .cie-task.hecha{opacity:.72;}
+  .cie-task.hecha .num{background:var(--oliva);color:#f3efe3;}
+  .cie-task.actual{border:2px solid var(--oliva);box-shadow:0 3px 14px #4a5a2e26;}
+  .cie-task.actual .num{background:var(--oliva);color:#f3efe3;}
+  .cie-task.actual .txt{font-weight:700;}
+  .cie-task.bloqueada{opacity:.5;}
+  .cie-task.bloqueada .txt{color:#8a8876;}
+  .cie-confirm{width:100%;margin:10px 0 2px;padding:17px;border:0;border-radius:13px;background:var(--oliva);color:#f3efe3;font-family:inherit;font-size:17px;font-weight:800;letter-spacing:.01em;cursor:pointer;box-shadow:0 3px 10px #4a5a2e33;}
+  .cie-confirm:disabled{opacity:.6;cursor:default;}
+  .cie-inc{margin-top:16px;}
+  .cie-inc label{display:block;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#7a7866;margin-bottom:5px;}
+  .cie-inc textarea{width:100%;border:1px solid #00000022;border-radius:10px;padding:11px;font-family:inherit;font-size:14px;min-height:62px;background:#fff;color:#2b2a22;box-sizing:border-box;}
+  .cie-inc .cie-btn{margin-top:8px;}
+  .cie-btn{padding:12px 16px;border:1px solid var(--oliva);border-radius:10px;background:none;color:var(--oliva);font-family:inherit;font-weight:700;font-size:14px;cursor:pointer;}
+  .cie-btn.solid{background:var(--oliva);color:#f3efe3;border-color:var(--oliva);}
+  .cie-start{background:var(--oliva);color:#f3efe3;border:0;border-radius:13px;padding:18px;width:100%;font-size:18px;font-weight:800;cursor:pointer;margin-top:14px;box-shadow:0 3px 10px #4a5a2e33;}
+  .cie-msg{background:#b5321f18;border:1px solid #b5321f55;color:#8a2a18;border-radius:10px;padding:10px 12px;font-size:13px;margin:8px 0;font-weight:600;}
+  .cie-notif{border-radius:12px;padding:13px 14px;margin-top:14px;font-size:13.5px;line-height:1.5;text-align:left;}
+  .cie-notif.ok{background:#3c7a4a18;border:1px solid #3c7a4a55;color:#2b5e36;}
+  .cie-notif.wait{background:#a56d4818;border:1px solid #a56d4866;color:#7a4f2e;}
+  .cie-notif b{color:inherit;}
+  .cie-done{font-size:46px;text-align:center;margin:6px 0 2px;}
+  .cie-sum{background:#ffffffaa;border-radius:12px;padding:12px 14px;margin:10px 0;}
+  .cie-sum div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid #00000010;font-size:13.5px;}
+  .cie-sum div:last-child{border-bottom:0;}
+  .cie-sum span{color:#7a7866;} .cie-sum b{color:var(--oliva);}
+  .cie-hrow{width:100%;text-align:left;background:#fff;border:1px solid #00000012;border-radius:12px;padding:12px 14px;margin:7px 0;cursor:pointer;display:flex;justify-content:space-between;gap:10px;align-items:center;font-family:inherit;color:#2b2a22;}
+  .cie-pill{font-size:11px;font-weight:800;padding:3px 9px;border-radius:20px;}
+  .cie-pill.done{background:#3c7a4a22;color:#2b5e36;} .cie-pill.pend{background:#a56d4822;color:#7a4f2e;}
+  `;
+  document.head.appendChild(s);
+}
+function cieFH(o){ return (o && o.texto) ? o.texto : "—"; }
+
+// Entradas de navegación. Repunta el "Cierre del local" antiguo a esta pantalla.
+function irA_cierreDiario(){
+  navReset(); openSection("cierre","Cierre diario");
+  window._cieVolver = irA_cierreDiario;
+  window._cie = window._cie || {}; window._cie.vista = "cierre"; window._cie.msg = "";
+  cieEstilo(); cieCargar();
+}
+
+async function cieCargar(){
+  setInner(`<div class="cie-wrap"><div class="cie-sub">Cargando el cierre de hoy…</div></div>`);
+  try{ const st = await api("/cierre-diario"); window._cie.estado = st; cieRender(st); }
+  catch(e){ setInner(`<div class="cie-wrap"><div class="cie-msg">${esc(e.message)}</div><button class="cie-btn" onclick="cieCargar()">Reintentar</button></div>`); }
+}
+
+function cieRender(st){
+  if(!st){ return cieCargar(); }
+  if(st.estado==="completado") return cieRenderFinal(st);
+  if(st.estado==="sin_iniciar") return cieRenderInicio(st);
+  return cieRenderCierre(st);
+}
+
+function cieRenderInicio(st){
+  setInner(`<div class="cie-wrap">
+    <div class="cie-sub">Checklist de cierre del local · ${st.total} tareas en orden. Hazlas una a una; la siguiente se desbloquea al confirmar la anterior.</div>
+    <div class="cie-meta">
+      <div class="cie-metacell"><span>Usuario conectado</span><b>${esc(st.usuario.nombre||"—")}</b></div>
+      <div class="cie-metacell"><span>Inicio de sesión</span><b>${cieFH(st.inicio_sesion)}</b></div>
+    </div>
+    <button class="cie-start" onclick="cieIniciar()">Empezar el cierre</button>
+    ${st.es_admin?`<div style="margin-top:14px;text-align:center;"><button class="cie-btn" onclick="irA_cieHistorial()">Ver cierres anteriores</button></div>`:""}
+  </div>`);
+}
+
+async function cieIniciar(){
+  if(!bloqueaDoble("cie-iniciar")) return;
+  try{ const st = await api("/cierre-diario/iniciar",{method:"POST",body:JSON.stringify({})}); window._cie.estado=st; cieRender(st); }
+  catch(e){ window._cie.msg=e.message; cieCargar(); }
+  finally{ liberaDoble("cie-iniciar"); }
+}
+
+function cieRenderCierre(st){
+  const pct = st.total? Math.round(st.completadas_n/st.total*100):0;
+  let html = `<div class="cie-wrap">
+    <div class="cie-sub">Responsable que inició: <b>${esc((st.iniciado_por&&st.iniciado_por.nombre)||"—")}</b> · inicio ${cieFH(st.iniciado_en)}</div>
+    ${window._cie.msg?`<div class="cie-msg">${esc(window._cie.msg)}</div>`:""}
+    <div class="cie-meta">
+      <div class="cie-metacell"><span>Usuario conectado</span><b>${esc(st.usuario.nombre||"—")}</b></div>
+      <div class="cie-metacell"><span>Inicio de sesión</span><b>${cieFH(st.inicio_sesion)}</b></div>
+      <div class="cie-metacell"><span>Progreso</span><b>${st.completadas_n}/${st.total}</b></div>
+      <div class="cie-metacell"><span>Tarea actual</span><b>${st.tarea_actual?("#"+st.tarea_actual.n):"—"}</b></div>
+    </div>
+    <div class="cie-progwrap"><div class="cie-progbar"><i style="width:${pct}%"></i></div></div>`;
+
+  st.bloques.forEach(blk=>{
+    const hechasB = blk.tareas.filter(t=>t.estado==="hecha").length;
+    html += `<div class="cie-bloque">${esc(blk.bloque)} <span class="ck">${hechasB}/${blk.tareas.length}</span></div>`;
+    if(blk.aviso) html += `<div class="cie-aviso">⚠️ <span>${esc(blk.aviso)}</span></div>`;
+    blk.tareas.forEach(t=>{ html += cieTareaHTML(t); });
+  });
+
+  // Incidencias (opcional, no permite saltarse tareas).
+  html += `<div class="cie-inc">
+    <label>Incidencias (opcional)</label>
+    <textarea id="cie-inc-txt" placeholder="Si ha pasado algo que Jon deba saber, anótalo aquí.">${esc(st.incidencias||"")}</textarea>
+    <button class="cie-btn" onclick="cieGuardarIncidencia()">Guardar incidencia</button>
+  </div>`;
+  html += `</div>`;
+  setInner(html);
+  window._cie.msg = "";
+  setTimeout(()=>{ const a=document.querySelector(".cie-task.actual"); if(a&&a.scrollIntoView) a.scrollIntoView({behavior:"smooth",block:"center"}); },80);
+}
+
+function cieTareaHTML(t){
+  if(t.estado==="hecha"){
+    return `<div class="cie-task hecha"><span class="num">✓</span><span class="txt">${esc(t.texto)}<span class="quien">Hecha por ${esc(t.usuario_nombre||"—")} · ${cieFH(t.completada_en)}</span></span></div>`;
+  }
+  if(t.estado==="actual"){
+    return `<div class="cie-task actual"><span class="num">${t.n}</span><span class="txt">${esc(t.texto)}
+      <button id="cie-confirm-btn" class="cie-confirm" onclick="cieConfirmar(${t.n})">Confirmar y continuar</button>
+    </span></div>`;
+  }
+  return `<div class="cie-task bloqueada"><span class="num">🔒</span><span class="txt">${esc(t.texto)}</span></div>`;
+}
+
+async function cieConfirmar(n){
+  if(!bloqueaDoble("cie-tarea-"+n)) return;
+  const btn=el("cie-confirm-btn"); if(btn){ btn.disabled=true; btn.textContent="Guardando…"; }
+  const inc = (el("cie-inc-txt")||{}).value;
+  try{
+    const st = await api("/cierre-diario/tarea",{method:"POST",body:JSON.stringify({ n, incidencia: inc })});
+    window._cie.estado = st; cieRender(st);
+  }catch(e){
+    // No se avanza si falla el guardado: muestra el motivo y re-sincroniza desde el servidor.
+    window._cie.msg = e.message || "No se pudo guardar; no se ha avanzado.";
+    cieCargar();
+  }finally{ liberaDoble("cie-tarea-"+n); }
+}
+
+async function cieGuardarIncidencia(){
+  const inc = (el("cie-inc-txt")||{}).value;
+  try{ const st = await api("/cierre-diario/incidencia",{method:"POST",body:JSON.stringify({ texto: inc })}); window._cie.estado=st; window._cie.msg=""; }
+  catch(e){ window._cie.msg=e.message; cieCargar(); }
+}
+
+function cieNotifHTML(notif){
+  if(!notif) return "";
+  if(notif.estado==="enviada"){
+    return `<div class="cie-notif ok">✅ <b>Aviso enviado a Jon</b> (${notif.push_enviados||1} dispositivo${(notif.push_enviados||1)>1?"s":""})${notif.enviada_en_texto?" · "+esc(notif.enviada_en_texto):""}. Le llega aunque no tenga la app abierta.</div>`;
+  }
+  if(notif.estado==="sin_destino"){
+    return `<div class="cie-notif wait">⏳ <b>Aviso a Jon pendiente.</b> No hay ningún dispositivo de Jon con avisos activados, así que no se puede avisar con la app cerrada todavía. Qué falta: que Jon entre en <b>Avisos → “Activar avisos en este dispositivo”</b> (y, en producción, que estén fijadas las claves VAPID). Se reintenta solo automáticamente. El cierre queda guardado y visible en el historial de Jon.</div>`;
+  }
+  if(notif.estado==="fallida"){
+    return `<div class="cie-notif wait">⏳ <b>No se pudo entregar el aviso todavía</b> (reintentando automáticamente, intento ${notif.intentos||1}). ${notif.ultimo_error?("Último detalle: "+esc(notif.ultimo_error)+"."):""} El cierre está guardado.</div>`;
+  }
+  return `<div class="cie-notif wait">⏳ Enviando el aviso a Jon…</div>`;
+}
+
+function cieRenderFinal(st){
+  const inc=(st.incidencias||"").trim();
+  setInner(`<div class="cie-wrap">
+    <div class="cie-done">🌙</div>
+    <div style="text-align:center;font-size:19px;font-weight:800;color:#4a5a2e;">Cierre completado</div>
+    <div class="cie-sub" style="text-align:center;">Local cerrado. Buen trabajo.</div>
+    <div class="cie-sum">
+      <div><span>Finalizado por</span><b>${esc((st.completado_por&&st.completado_por.nombre)||"—")}</b></div>
+      <div><span>Responsable que inició</span><b>${esc((st.iniciado_por&&st.iniciado_por.nombre)||"—")}</b></div>
+      <div><span>Inicio del cierre</span><b>${cieFH(st.iniciado_en)}</b></div>
+      <div><span>Fin del cierre</span><b>${cieFH(st.completado_en)}</b></div>
+      <div><span>Duración</span><b>${esc(st.duracion_texto||"—")}</b></div>
+      <div><span>Tareas</span><b>${st.completadas_n}/${st.total}</b></div>
+      <div><span>Incidencias</span><b>${inc?"Sí":"Sin incidencias"}</b></div>
+    </div>
+    ${inc?`<div class="cie-inc"><label>Incidencias comunicadas</label><div style="background:#fff;border-radius:10px;padding:11px;font-size:14px;">${esc(inc)}</div></div>`:""}
+    ${cieNotifHTML(st.notif)}
+    <div style="margin-top:14px;text-align:center;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+      <button class="cie-btn" onclick="cieCargar()">Actualizar estado del aviso</button>
+      ${st.es_admin?`<button class="cie-btn solid" onclick="irA_cieHistorial()">Ver todos los cierres</button>`:""}
+    </div>
+  </div>`);
+}
+
+// ── Administración (Jon): historial y detalle de cierres ─────────────────────
+function irA_cieHistorial(){
+  navReset(); openSection("cierre","Cierres del local");
+  window._cieVolver = irA_cieHistorial;
+  window._cie = window._cie || {}; window._cie.vista="historial";
+  cieEstilo(); cieCargarHistorial();
+}
+async function cieCargarHistorial(){
+  setInner(`<div class="cie-wrap"><div class="cie-sub">Cargando cierres…</div></div>`);
+  try{
+    const lista = await api("/cierre-diario/historial");
+    let html = `<div class="cie-wrap"><div class="cie-sub">Cierres del local · ${lista.length} registro${lista.length===1?"":"s"}. Toca uno para ver el detalle (todas las tareas con su usuario y hora).</div>`;
+    if(!lista.length) html += `<div class="cie-sum"><div><span>Aún no hay cierres registrados.</span><b></b></div></div>`;
+    lista.forEach(c=>{
+      const done=c.estado==="completado";
+      html += `<button class="cie-hrow" onclick="irA_cieDetalle('${esc(c.id)}')">
+        <span><b style="color:#4a5a2e;">${esc(c.fecha)}</b><br><span style="font-size:12px;color:#6b6a5a;">${esc((c.iniciado_por&&c.iniciado_por.nombre)||"—")}${c.completado_por&&c.completado_por.nombre&&c.completado_por.nombre!==(c.iniciado_por&&c.iniciado_por.nombre)?" → "+esc(c.completado_por.nombre):""} · ${c.completadas_n}/${c.total}${c.tiene_incidencias?" · ⚠️ incidencias":""}</span></span>
+        <span class="cie-pill ${done?"done":"pend"}">${done?"completado":"pendiente"}</span>
+      </button>`;
+    });
+    html += `</div>`;
+    setInner(html);
+  }catch(e){ setInner(`<div class="cie-wrap"><div class="cie-msg">${esc(e.message)}</div></div>`); }
+}
+function irA_cieDetalle(id){
+  navReset(); openSection("cierre","Detalle del cierre");
+  window._cieVolver = irA_cieHistorial;
+  window._cie = window._cie || {}; window._cie.vista="detalle"; window._cie.detalleId=id;
+  cieEstilo(); cieCargarDetalle(id);
+}
+async function cieCargarDetalle(id){
+  setInner(`<div class="cie-wrap"><div class="cie-sub">Cargando detalle…</div></div>`);
+  try{
+    const d = await api("/cierre-diario/detalle/"+encodeURIComponent(id));
+    const inc=(d.incidencias_detalle||"").trim();
+    let html = `<div class="cie-wrap">
+      <div class="cie-sum">
+        <div><span>Fecha</span><b>${esc(d.fecha)}</b></div>
+        <div><span>Estado</span><b>${d.estado==="completado"?"Completado":"Pendiente"}</b></div>
+        <div><span>Inició</span><b>${esc((d.iniciado_por&&d.iniciado_por.nombre)||"—")} · ${cieFH(d.iniciado_en)}</b></div>
+        <div><span>Finalizó</span><b>${esc((d.completado_por&&d.completado_por.nombre)||"—")} · ${cieFH(d.completado_en)}</b></div>
+        <div><span>Duración</span><b>${esc(d.duracion_texto||"—")}</b></div>
+        <div><span>Tareas</span><b>${d.completadas_n}/${d.total}</b></div>
+      </div>
+      ${inc?`<div class="cie-inc"><label>Incidencias</label><div style="background:#fff;border-radius:10px;padding:11px;font-size:14px;">${esc(inc)}</div></div>`:""}
+      ${d.notif?cieNotifHTML(d.notif):""}`;
+    let curBloque="";
+    (d.tareas_detalle||[]).forEach(t=>{
+      if(t.bloque!==curBloque){ curBloque=t.bloque; html+=`<div class="cie-bloque">${esc(curBloque)}</div>`; }
+      html += `<div class="cie-task ${t.hecha?"hecha":"bloqueada"}"><span class="num">${t.hecha?"✓":t.n}</span><span class="txt">${esc(t.texto)}${t.hecha?`<span class="quien">${esc(t.usuario_nombre||"—")} · ${cieFH(t.completada_en)}</span>`:`<span class="quien">sin completar</span>`}</span></div>`;
+    });
+    html += `<div style="margin-top:14px;text-align:center;"><button class="cie-btn" onclick="irA_cieHistorial()">← Volver al historial</button></div></div>`;
+    setInner(html);
+  }catch(e){ setInner(`<div class="cie-wrap"><div class="cie-msg">${esc(e.message)}</div><div style="margin-top:10px;"><button class="cie-btn" onclick="irA_cieHistorial()">← Volver</button></div></div>`); }
+}
+
+// Deep-link del aviso push: al abrir con ?cierre=<id>, si es admin, abre el detalle.
+function cieDeepLink(){
+  try{
+    const id=new URLSearchParams(location.search).get("cierre");
+    if(!id) return;
+    const u=getUser(); if(!u || u.rol!=="admin") return;
+    setTimeout(()=>{ try{ irA_cieDetalle(id); }catch(_){} }, 300);
+  }catch(_){}
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -7302,7 +7572,8 @@ async function irA_rutina(rutina){
   }catch(e){ setInner(`<div class="err">${esc(e.message)}</div>`); }
 }
 function irA_apertura(){ return irA_rutina("apertura"); }
-function irA_cierre(){ return irA_rutina("cierre"); }
+// El "Cierre del local" ahora es el checklist secuencial de 48 tareas (cie*).
+function irA_cierre(){ return irA_cierreDiario(); }
 function renderRutina(){
   const u=getUser(), r=window._rutina||"apertura", cfg=RUTINAS[r], PASOS=cfg.pasos, pasos=window._aperPasos||{};
   const hechos=PASOS.filter(p=>pasos[p.k]).length, total=PASOS.length;
@@ -14354,6 +14625,7 @@ function entrarApp() {
   loadHome();
   initTPV();
   initAsistente();
+  cieDeepLink(); // si se abrió desde el aviso push de cierre (?cierre=<id>), lleva al detalle
 }
 
 // ── ASISTENTE de voz / chat ──────────────────────────────────────────────────

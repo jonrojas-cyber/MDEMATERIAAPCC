@@ -35,7 +35,10 @@ router.put("/", (req, res) => {
 router.post("/suscribir", (req, res) => {
   try {
     const sub = (req.body && req.body.subscription) || req.body;
-    res.json({ ok: true, ...push.guardarSub(sub) });
+    // Asocia el dispositivo al usuario autenticado para poder dirigirle avisos
+    // concretos (p. ej. el aviso de cierre a Jon), no solo difusión a todos.
+    const usuarioKey = req.user && req.user.key;
+    res.json({ ok: true, ...push.guardarSub(sub, usuarioKey) });
   } catch (e) {
     res.status(400).json({ error: e.message });
   }

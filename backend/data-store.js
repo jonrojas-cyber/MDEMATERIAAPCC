@@ -109,6 +109,8 @@ const ENTITIES = [
   // ── Clientes · CRM + fidelización (puntos, datos del cliente, consentimiento RGPD) ──
   "clientes",           // {id, codigo, nombre, telefono, email, cumpleanos, nacionalidad, idioma, gustos[], notas, puntos, total_gastado, visitas, consentimiento:{datos,marketing,fecha}, activo, creado_en}
   "puntos_movimientos", // {id, cliente_id, tipo (acredita/canjea/ajuste), puntos, importe, motivo, ts, usuario}
+  // ── Cierre diario · checklist secuencial de cierre del local (48 tareas) ──
+  "cierres_diarios",    // {id:cie-YYYY-MM-DD, fecha, estado, iniciado_por, iniciado_en, completadas{n:{usuario_key,usuario_nombre,en}}, completado_por/_en, duracion_ms, incidencias, notif}
 ];
 
 const cache = {};

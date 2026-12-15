@@ -10,7 +10,7 @@ const router = express.Router();
 
 // Código legible: BUR/SPZ/FIT + fecha + secuencia del día. Ej. BUR-20260731-003.
 function nuevoCodigo(tipo, ahora) {
-  const pre = tipo === "spritz" ? "SPZ" : tipo === "fit" ? "FIT" : "BUR";
+  const pre = tipo === "spritz" ? "SPZ" : tipo === "fit" ? "FIT" : tipo === "chai" ? "CHA" : "BUR";
   const dia = ahora.toISOString().slice(0, 10).replace(/-/g, "");
   const delDia = store.readAll("lotes_produccion").filter((l) => (l.codigo || "").startsWith(`${pre}-${dia}`)).length;
   return `${pre}-${dia}-${String(delDia + 1).padStart(3, "0")}`;
@@ -23,7 +23,7 @@ router.get("/", (req, res) => {
 
 router.post("/", async (req, res) => {
   const b = req.body || {};
-  const tipo = b.tipo === "spritz" ? "spritz" : b.tipo === "fit" ? "fit" : "burbujas";
+  const tipo = b.tipo === "spritz" ? "spritz" : b.tipo === "fit" ? "fit" : b.tipo === "chai" ? "chai" : "burbujas";
   const ahora = new Date();
   // La línea fit se produce por UNIDADES (latas); Burbujas/Spritz por litros.
   if (tipo === "fit") {

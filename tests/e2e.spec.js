@@ -2482,3 +2482,29 @@ test("cierre diario: checklist secuencial, orden forzado en servidor y aviso rea
   await expect(page.locator(".cie-wrap")).toContainText(/Cierres del local/);
   expect(errors, "sin errores de JS").toEqual([]);
 });
+
+test("chai de la casa: producción escalable al resultado final (ejemplo 700 g) y registro de lote", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await login(page);
+  // Aparece en el hub de producción de bebidas.
+  await page.evaluate(() => irA_labBebidas());
+  await expect(page.locator(".lab-rows")).toContainText(/chai de la casa/i);
+  await page.evaluate(() => irA_chai());
+  await expect(page.locator(".lim-h")).toContainText(/Chai de la casa/);
+  // Ejemplo de la fundadora: botella de 700 → agua 467 g, 19 sobres (18,7), azúcar 233 g.
+  await page.evaluate(() => chaSetFinal(700));
+  const tabla = page.locator(".lim-tab");
+  await expect(tabla).toContainText("467 g");
+  await expect(tabla).toContainText("233 g");
+  await expect(tabla).toContainText("(18,7)");
+  await expect(page.locator("#inner-content")).toContainText("×2,33");
+  // A 300 g la receta es la base exacta (×1): 200 g agua · 8 sobres · 100 g azúcar.
+  await page.evaluate(() => chaSetFinal(300));
+  await expect(page.locator(".lim-tab")).toContainText("(8,0)");
+  // Registrar la producción → lote con código propio CHA-...
+  await page.evaluate(() => chaSetFinal(700));
+  await page.evaluate(() => chaRegistrar());
+  await expect(page.locator("#cha-msg")).toContainText(/Producción registrada · CHA-/);
+  expect(errors, "sin errores de JS").toEqual([]);
+});

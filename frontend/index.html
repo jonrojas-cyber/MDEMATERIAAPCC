@@ -4498,6 +4498,7 @@ function irA_labBebidas(){
       ${labRow("latas fit", "ice latte proteico · matcha colágeno — por latas", "irA_fit()")}
       ${labRow("cold brew", "maceración · lote, cálculo y etiquetas", "irA_maceracion()")}
       ${labRow("spritz", "origen · equilibrio · colección — con escandallo", "irA_spritz()")}
+      ${labRow("chai de la casa", "infusión · escala al resultado final que quieras", "irA_chai()")}
     </div>
     <div class="lab-foot">
       <span class="lab-foot-lb">laboratorio</span>
@@ -4505,6 +4506,82 @@ function irA_labBebidas(){
       <button onclick="irA_matchaBase()">base de matcha</button>
     </div>`);
 }
+// ════════════════════════════════════════════════════════════════════════════
+// CHAI DE LA CASA · producción escalable (prefijo cha*). Receta base de la
+// fundadora: 200 g agua · 8 sobres de chai · infusión 10 min · filtrar · 100 g
+// azúcar · mezclar homogéneo · conservar en frío. Rinde ≈300 g (agua + azúcar; los
+// sobres se filtran y no suman masa). Escala LINEAL al resultado final deseado
+// (en gramos ≈ ml): factor = final / 300. Cálculo en vivo en el cliente, como
+// Burbujas/Spritz (no guarda datos salvo que registres el lote de producción).
+// ════════════════════════════════════════════════════════════════════════════
+const CHAI_BASE = { agua: 200, sobres: 8, azucar: 100, infusionMin: 10, rinde: 300 };
+function chaNum(n, d){ d = (d == null ? 0 : d); if(!isFinite(n)) n = 0; const f = Math.pow(10, d); return (Math.round(n*f)/f).toLocaleString("es-ES", { minimumFractionDigits: d, maximumFractionDigits: d }); }
+function irA_chai(){
+  var _lv = window._labVolver || irA_labBebidas; navInto(function(){ _lv(); });
+  if(!window._cha) window._cha = { final: 700 };
+  openSection("chai", "Chai de la casa");
+  chaRender();
+}
+function chaSetFinal(n){ window._cha.final = Math.max(0, Number(n) || 0); chaRender(); }
+function chaLeerFinal(){ const i = el("cha-final"); if(i) window._cha.final = Math.max(0, parseFloat(String(i.value).replace(",", ".")) || 0); chaRender(); }
+function chaRender(){
+  const F = Math.max(0, (window._cha && window._cha.final) || 0);
+  const factor = F > 0 ? F / CHAI_BASE.rinde : 0;
+  const agua = CHAI_BASE.agua * factor;
+  const sobresExacto = CHAI_BASE.sobres * factor;
+  const sobres = Math.max(0, Math.round(sobresExacto));
+  const azucar = CHAI_BASE.azucar * factor;
+  const chips = [300, 700, 1000, 2000].map(n => `<button class="${F === n ? "on" : ""}" onclick="chaSetFinal(${n})">${n >= 1000 ? (n/1000) + " L" : n + " g"}</button>`).join("");
+  setInner(`
+    <div class="lab-eyebrow" style="margin:0 0 4px">producción · bebidas</div>
+    <div class="lim-head"><div><div class="lim-eyebrow">infusión · escalable</div><div class="lim-h">Chai de la casa</div></div></div>
+    <div class="card" style="border-left:3px solid var(--olive);">
+      <div class="card-meta" style="margin-bottom:8px;">Dime el <b>resultado final</b> que quieres (en gramos ≈ ml de bebida) y te digo cuánto poner de cada cosa. La receta base rinde ≈300 g.</div>
+      <div class="lim-presets" style="margin:0;">${chips}</div>
+      <div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap;">
+        <label style="font-size:12px;color:var(--muted);">Resultado final</label>
+        <input id="cha-final" type="number" min="0" step="50" inputmode="decimal" value="${F}" oninput="chaLeerFinal()" style="width:120px;"> <span style="color:var(--muted);">g ≈ ml</span>
+      </div>
+    </div>
+    <div class="section-label" style="margin-top:16px;">Para ${chaNum(F)} g de chai · ×${chaNum(factor, 2)}</div>
+    <div class="card" style="padding:4px 12px;">
+      <table class="lim-tab" style="width:100%;">
+        <thead><tr><th class="n">ingrediente</th><th class="q">base</th><th class="q big">tú pones</th></tr></thead>
+        <tbody>
+          <tr><td class="n">Agua</td><td class="q">200 g</td><td class="q big">${chaNum(agua)} g</td></tr>
+          <tr><td class="n">Sobres de chai</td><td class="q">8</td><td class="q big">${sobres} <small style="color:var(--muted);">(${chaNum(sobresExacto, 1)})</small></td></tr>
+          <tr><td class="n">Azúcar</td><td class="q">100 g</td><td class="q big">${chaNum(azucar)} g</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="section-label" style="margin-top:16px;">Cómo se hace</div>
+    <div class="card">
+      <div class="lim-prem-row">1 · Calienta <b>${chaNum(agua)} g</b> de agua y viértela sobre los <b>${sobres} sobres</b> de chai.</div>
+      <div class="lim-prem-row">2 · Deja infusionar <b>${CHAI_BASE.infusionMin} minutos</b>.</div>
+      <div class="lim-prem-row">3 · Filtra y retira los sobres (escúrrelos sin apretar fuerte).</div>
+      <div class="lim-prem-row">4 · Añade <b>${chaNum(azucar)} g</b> de azúcar y mezcla hasta que quede homogéneo.</div>
+      <div class="lim-prem-row">5 · Enfría y conserva en frío (0–4 °C).</div>
+      <div class="card-meta" style="margin-top:8px;">Los sobres se redondean a unidades enteras (${chaNum(sobresExacto, 1)} → ${sobres}). Como algo de agua se queda en los sobres, si quieres exactamente ${chaNum(F)} g remata con un chorrito de agua al final.</div>
+    </div>
+    <div class="card-actions" style="margin-top:12px;">
+      <button class="btn-primary" onclick="chaRegistrar()">Registrar producción</button>
+    </div>
+    <div id="cha-msg" class="lim-prem-row" style="margin-top:8px;"></div>
+  `);
+}
+async function chaRegistrar(){
+  const F = Math.max(0, (window._cha && window._cha.final) || 0);
+  const m = el("cha-msg");
+  if(!(F > 0)){ if(m){ m.style.color = "#b4503a"; m.textContent = "Indica el resultado final antes de registrar."; } return; }
+  if(!bloqueaDoble("cha-reg")) return;
+  try{
+    const u = getUser();
+    const lote = await api("/lotes-produccion", { method: "POST", body: JSON.stringify({ tipo: "chai", producto: "Chai de la casa", litros: F/1000, responsable: (u && u.nombre) || "" }) });
+    if(m){ m.style.color = "#3c7a4a"; m.textContent = `Producción registrada · ${esc(lote.codigo)} · ${chaNum(F)} g.`; }
+  }catch(e){ if(m){ m.style.color = "#b4503a"; m.textContent = e.message; } }
+  finally{ liberaDoble("cha-reg"); }
+}
+
 // Sub-hub COMIDA: producciones (salsas/bases, sin inventar nada) + platos de carta.
 function irA_labComida(){
   navInto(()=>irA_lab()); openSection("labcomida", "Comida");

@@ -446,6 +446,16 @@ const BATCHES = [
       { id: "prod-chai-latte", clave: "Chai latte", nombre: "Chai latte", agora_ref: "Chai latte", categoria: "bebida", precio_venta: 3.50, activo: true, ingredientes: [], pendiente_coste: true, descripcion: "Chai latte · pendiente de escandallo (coste del sirope + receta)" },
     ],
   },
+  // Unifica la grafía de la categoría: los croissants de cocina estaban como
+  // "reposteria" (sin tilde) y el resto como "repostería". Deja una sola.
+  {
+    flag: "cocina_seed_v16_reposteria_grafia",
+    actualizaciones: [
+      { entity: "productos", id: "prod-croissant-pistacho", campos: { categoria: "repostería" } },
+      { entity: "productos", id: "prod-croissant-jyq", campos: { categoria: "repostería" } },
+      { entity: "productos", id: "prod-croissant-dulce-leche", campos: { categoria: "repostería" } },
+    ],
+  },
 ];
 
 // Flags de todos los lotes (para tests y trazabilidad).

@@ -2508,3 +2508,25 @@ test("chai de la casa: producción escalable al resultado final (ejemplo 700 g) 
   await expect(page.locator("#cha-msg")).toContainText(/Producción registrada · CHA-/);
   expect(errors, "sin errores de JS").toEqual([]);
 });
+
+test("etiquetas: catálogo sin duplicados y con fichas APPCC sembradas", async ({ request }) => {
+  const ses = await (await request.post("/api/auth/login", { data: { usuario: "Moni", pin: "3333" } })).json();
+  const hdr = { Authorization: "Bearer " + ses.token };
+  const cat = await (await request.get("/api/etiquetas/catalogo?limit=200", { headers: hdr })).json();
+  const byName = (n) => cat.filter((it) => it.nombre === n);
+  // Dedup: el subproducto producido aparece SOLO como receta, no como su materia gemela.
+  expect(byName("Salsa M").length, "Salsa M aparece una vez (receta)").toBe(1);
+  expect(byName("Salsa M (elaboración)").length, "la materia gemela ya no se lista").toBe(0);
+  expect(byName("Mayonesa de trufa").length).toBe(1);
+  expect(byName("Mayonesa de trufa (elaboración)").length).toBe(0);
+  // Grafía de categoría unificada: ningún ítem con "reposteria" sin tilde.
+  expect(cat.filter((it) => it.familia === "reposteria" || it.categoria === "reposteria").length, "categoría sin tilde eliminada").toBe(0);
+  // Las fichas APPCC sembradas llegan al catálogo (vida útil + ficha).
+  const salsa = byName("Salsa M")[0];
+  expect(salsa.vida_dias).toBe(5);
+  expect(salsa.tiene_ficha, "Salsa M tiene ficha APPCC").toBeTruthy();
+  const limo = cat.find((it) => it.nombre === "Limonada origen");
+  expect(limo && limo.vida_dias, "Limonada origen 15 d").toBe(15);
+  const crunchEq = cat.find((it) => it.nombre === "Crunch · Equilibrio");
+  expect(crunchEq && crunchEq.tiene_ficha, "Crunch Equilibrio tiene ficha (alérgenos)").toBeTruthy();
+});

@@ -39,7 +39,12 @@ function construirCatalogo() {
   });
   // 3) Materias primas / suministros (embutidos, lácteos, verduras…): es lo que más
   //    se etiqueta en APPCC (apertura/reenvasado). Vida útil real si la lleva; nunca inventada.
+  // Se EXCLUYEN las materias PRODUCIDAS por una receta (Salsa M, mayo trufa, cold brew):
+  // un subproducto producido se representa por su RECETA, no por su materia gemela, para
+  // no duplicar la entrada en el buscador.
+  const producidas = new Set((store.readAll("recetas") || []).map((r) => r.produce_materia_id).filter(Boolean));
   (store.readAll("materias") || []).forEach((m) => {
+    if (producidas.has(m.id)) return; // su receta ya está en el catálogo
     items.push({ ref: "mat:" + m.id, nombre: m.nombre, categoria: "Materia prima", fuente: "materia",
       vida_dato: m.vida_util_horas != null ? Math.round((m.vida_util_horas / 24) * 10) / 10 : null });
   });

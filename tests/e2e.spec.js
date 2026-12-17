@@ -177,6 +177,21 @@ test("APPCC: hub de seguridad alimentaria (sin compras: recepción vive en Mater
   expect(errors).toEqual([]);
 });
 
+test("APPCC: vista de turno · qué hay abierto ahora, agrupado por estación", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await login(page);
+  // La fila nueva aparece en el hub APPCC.
+  await page.evaluate(() => irA_appcc());
+  await expect(page.locator(".lr-name", { hasText: /vista de turno/i })).toBeVisible();
+  // Abre la vista de turno (carga /etiquetas/turno) y pinta el resumen.
+  await page.evaluate(() => irA_turno());
+  await expect(page.locator("#turno .lim-h")).toContainText(/Vista de turno/i);
+  await expect(page.locator("#turno", { hasText: /fuera de plazo/i })).toBeVisible();
+  await expect(page.locator("#turno", { hasText: /fichas sin validar/i })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("APPCC: registro para inspección genera documento imprimible con firma", async ({ page }) => {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));

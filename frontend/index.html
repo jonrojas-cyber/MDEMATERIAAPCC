@@ -2955,6 +2955,7 @@ async function irA_appcc(){
     setInner(`
       <div class="lab-eyebrow" style="margin:0 0 4px">appcc · seguridad alimentaria</div>
       <div class="lab-rows">
+        ${labRow("vista de turno", "qué hay abierto ahora · fuera de plazo y vence hoy, por estación", "irA_turno()")}
         ${labRow("lotes y caducidades", lotesSub, "irA_lotes()")}
         ${labRow("mermas", "registrar qué se ha tirado y por qué", "irA_mermas()")}
         ${labRow("calendario anual", "histórico · producción y appcc", "irA_calendario()")}
@@ -2971,6 +2972,96 @@ async function irA_appcc(){
   }catch(e){setInner(`<div class="err">${esc(e.message)}</div>`);}
 }
 function almaccPronto(){ alert("Disponible en la siguiente fase de APPCC."); }
+
+// ── VISTA DE TURNO · qué hay abierto ahora (lotes internos activos) ────────
+// Reúne en una pantalla lo que el equipo necesita al empezar/cerrar turno:
+// lo FUERA DE PLAZO (hay que retirar), lo que VENCE HOY y lo activo por
+// estación (cocina/barra). Reutiliza /etiquetas/turno (lotes_internos + fichas).
+// Las fichas aún sin validar se listan aparte (solo el responsable valida).
+function turnoColor(u){ return ({fuera_plazo:"#b23b3b",vence_hoy:"#c79a3a",ok:"#3c7a4a",sin_fecha:"#8a8470"})[u]||"#555"; }
+async function irA_turno(){
+  navInto(function(){ irA_appcc(); });
+  openSection("turno","Vista de turno");
+  window._turno=null;
+  turnoRender();
+  try{ window._turno=await api("/etiquetas/turno"); }catch(e){ window._turno={__err:(e&&e.message)||"error"}; }
+  turnoRender();
+}
+function turnoFilaHTML(x, conAcciones){
+  var col=turnoColor(x.urgencia);
+  var venc=x.vence?('<span style="color:'+col+'">'+esc(x.vence)+'</span>'):'<span style="color:#8a8470">sin fecha</span>';
+  var acc = conAcciones ? '<div class="card-actions" style="margin-top:7px;display:flex;gap:6px;flex-wrap:wrap">'+
+    '<button class="btn-ghost" style="font-size:11.5px;padding:5px 10px" onclick="turnoEstado(\''+esc(x.id)+'\',\'caducado\')">marcar caducado</button>'+
+    '<button class="btn-ghost" style="font-size:11.5px;padding:5px 10px" onclick="turnoEstado(\''+esc(x.id)+'\',\'descartado\')">descartar</button>'+
+    '</div>' : '';
+  return '<div class="card" style="padding:10px 12px;margin-bottom:6px;border-left:3px solid '+col+'">'+
+    '<div style="display:flex;align-items:center;gap:8px"><b style="font-size:13.5px;flex:1;min-width:0">'+esc(x.producto||"—")+'</b>'+
+      '<span style="font-size:10.5px;color:var(--muted)">'+esc(x.operacion||"")+'</span></div>'+
+    '<div style="font-size:11.5px;margin-top:3px">vence · <b>'+venc+'</b> · <span style="font-size:10.5px;color:var(--muted);word-break:break-all">'+esc(x.id)+'</span></div>'+
+    acc+'</div>';
+}
+function turnoRender(){
+  var d=window._turno;
+  var head='<div class="lim-head"><div><div class="lim-eyebrow">Control M · APPCC</div><div class="lim-h">Vista de turno</div></div></div>';
+  var body;
+  if(!d){ body='<div class="loading">cargando…</div>'; }
+  else if(d.__err){ body='<div class="err">No se pudo cargar la vista de turno: '+esc(d.__err)+'</div>'; }
+  else {
+    var R=d.resumen||{};
+    var chip=function(n,lb,col){ return '<div style="flex:1;min-width:72px;background:#fff;border:1px solid var(--line);border-left:3px solid '+col+';border-radius:3px;padding:8px 10px;text-align:center">'+
+      '<div style="font-size:21px;font-weight:800;line-height:1;color:'+col+'">'+n+'</div>'+
+      '<div style="font-size:10px;color:var(--muted);margin-top:3px;text-transform:lowercase">'+lb+'</div></div>'; };
+    var chips='<div style="display:flex;gap:7px;flex-wrap:wrap;margin-bottom:4px">'+
+      chip(R.fuera_plazo||0,"fuera de plazo","#b23b3b")+
+      chip(R.vence_hoy||0,"vence hoy","#c79a3a")+
+      chip(R.activos||0,"activos","#3c7a4a")+
+      chip(R.pendientes_validar||0,"fichas sin validar","#8a8470")+'</div>';
+    var secciones="";
+    var fp=d.fuera_plazo||[], vh=d.vence_hoy||[];
+    if(fp.length) secciones+='<div class="lim-eyebrow" style="margin:16px 0 6px;color:#b23b3b">▲ fuera de plazo · retirar</div>'+fp.map(function(x){return turnoFilaHTML(x,true);}).join("");
+    if(vh.length) secciones+='<div class="lim-eyebrow" style="margin:16px 0 6px;color:#c79a3a">vence hoy</div>'+vh.map(function(x){return turnoFilaHTML(x,true);}).join("");
+    // Resto activo por estación (excluye los ya mostrados arriba).
+    var yaId={}; fp.concat(vh).forEach(function(x){ yaId[x.id]=1; });
+    var pe=d.por_estacion||{};
+    Object.keys(pe).sort().forEach(function(est){
+      var filas=(pe[est]||[]).filter(function(x){return !yaId[x.id];});
+      if(!filas.length) return;
+      secciones+='<div class="lim-eyebrow" style="margin:16px 0 6px">'+esc(est)+'</div>'+filas.map(function(x){return turnoFilaHTML(x,false);}).join("");
+    });
+    if(!secciones) secciones='<div style="font-size:12.5px;color:var(--muted);padding:12px 2px;text-align:center">No hay lotes internos abiertos ahora mismo.</div>';
+    // Fichas pendientes de validar (solo las ve y abre quien puede).
+    var pv=d.pendientes_validar||[];
+    var pvHTML="";
+    if(pv.length){
+      pvHTML='<div class="lim-eyebrow" style="margin:18px 0 6px">pendientes de validar · '+pv.length+'</div>'+
+        '<div style="font-size:11px;color:var(--muted);margin-bottom:6px">Fichas sin aprobar por el responsable (datos de alérgenos / vida útil). No bloquean el etiquetado; conviene revisarlas.</div>'+
+        pv.slice(0,40).map(function(it){
+          var vb=it.validacion==="pendiente"?"pendiente":"borrador";
+          return '<button class="card" style="display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:9px 12px;margin-bottom:5px;cursor:pointer" onclick="turnoAbrirFicha(\''+esc(it.ref)+'\')">'+
+            '<span style="flex:1;min-width:0"><b style="font-size:13px">'+esc(it.nombre)+'</b>'+
+              '<div style="font-size:10.5px;color:var(--muted);margin-top:1px">'+esc(it.estacion||"")+(it.tipo?' · '+esc(it.tipo):'')+'</div></span>'+
+            '<span style="font-size:10px;font-weight:700;text-transform:uppercase;color:#8a8470;border:1px solid #d8d2c2;border-radius:5px;padding:2px 7px">'+vb+'</span>'+
+            '<span style="color:var(--muted);font-size:17px">›</span></button>';
+        }).join("");
+    }
+    body=chips+secciones+pvHTML;
+  }
+  var foot='<button class="btn-ghost" onclick="goBack()">← Salir</button>'+
+    '<button class="btn-ghost" style="margin-left:8px" onclick="irA_turno()">↻ actualizar</button>';
+  el("inner-content").innerHTML='<div id="lim"><div id="turno">'+head+'<div class="lim-body">'+body+'</div><div class="lim-foot">'+foot+'</div></div></div>';
+}
+// Cambiar estado de un lote desde la vista de turno (retirar lo fuera de plazo).
+async function turnoEstado(id, estado){
+  var motivo=(estado==="descartado"||estado==="caducado")?(prompt("Motivo / incidencia (opcional):")||""):"";
+  try{ await api("/etiquetas/lotes/"+encodeURIComponent(id)+"/estado",{method:"POST",body:JSON.stringify({estado:estado,incidencias:motivo})}); pbtToast("Lote → "+estado+" ✓",1200); irA_turno(); }
+  catch(e){ alert("No se pudo cambiar el estado: "+((e&&e.message)||e)); }
+}
+// Abrir la ficha de un producto pendiente de validar (desde la vista de turno),
+// usando el módulo de etiquetas (donde el responsable revisa/valida).
+function turnoAbrirFicha(ref){
+  var it=(window._turno&&(window._turno.pendientes_validar||[]).find(function(x){return x.ref===ref;}))||{};
+  irA_etiquetaProd({ ref:ref, nombre:it.nombre||"" });
+}
 
 // ── CALENDARIO ANUAL · histórico de producción y APPCC ────────────────────
 const CAL_MESES=["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];
@@ -6534,13 +6625,28 @@ function etqResumenHTML(){
     </div>` : `<div class="lim-eyebrow" style="margin:14px 0 6px">etiqueta libre · sin producto de Ágora</div>`;
   var vida = (f.vida_util_dias!=null)?limNum(f.vida_util_dias,1)+" días":'<span style="color:#c79a3a">sin definir</span>';
   var aler = (Array.isArray(f.alergenos)&&f.alergenos.length)?esc(f.alergenos.join(", ")):"—";
+  // Clasificación del plan de etiquetas (E/T/C/V) + estación + estado de validación.
+  var TIPO_LB={elaboracion:"Elaboración propia (E)",terceros:"De terceros (T)",condicional:"Al momento (C)",venta:"Venta envasada (V)"};
+  var tipoTxt=f.tipo?(TIPO_LB[f.tipo]||esc(f.tipo)):"—";
+  var estTxt=f.estacion?esc(f.estacion):"—";
+  var val=f.estado_validacion||(s.ref?"borrador":"sin_ficha");
+  var VAL_LB={aprobado:["✓ validada","#3c7a4a"],pendiente:["pendiente de validar","#c79a3a"],borrador:["borrador","#8a8470"],sin_ficha:["sin ficha","#8a8470"]};
+  var vl=VAL_LB[val]||VAL_LB.borrador;
+  var valBadge='<span style="font-size:12px;font-weight:700;color:'+vl[1]+'">'+vl[0]+(val==="aprobado"&&f.validado_por?' · '+esc(f.validado_por):"")+'</span>';
+  var puedeValidar = admin && s.ref && f && f.id && val!=="aprobado";
   var sanHTML = `
     <div class="lim-eyebrow" style="margin:16px 0 6px">información sanitaria y operativa · gestionada en la app</div>
     <div class="card" style="padding:10px 12px">
       ${fila("Vida útil",vida)}
       ${fila("Conservación",esc(f.conservacion||"—"))}
       ${fila("Alérgenos",aler)}
-      ${admin?`<button class="btn-ghost" style="margin-top:8px;font-size:12px" onclick="etqAbrirFichaEdit()">✎ Editar ficha APPCC</button>`:""}
+      ${fila("Tipo",tipoTxt)}
+      ${fila("Estación",estTxt)}
+      ${fila("Validación",valBadge)}
+      ${admin?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+        <button class="btn-ghost" style="font-size:12px" onclick="etqAbrirFichaEdit()">✎ Editar ficha APPCC</button>
+        ${puedeValidar?`<button class="btn-primary" style="font-size:12px;padding:8px 14px" onclick="etqValidarFicha()">✓ Validar ficha</button>`:""}
+      </div>`:""}
     </div>`;
   var ops = etqOpsDisponibles();
   var opHTML = `<div class="lim-eyebrow" style="margin:16px 0 6px">¿qué operación vas a registrar?</div>
@@ -6861,6 +6967,18 @@ function etqTrazaHTML(){
 // ── EDICIÓN de la ficha APPCC (solo admin): vida útil, conservación, alérgenos,
 //    vida por operación, operaciones habilitadas, tipo de fecha ───────────────
 function etqAbrirFichaEdit(){ window._etq.modo="fichaedit"; etqRender(); }
+// Validar la ficha (solo responsable/admin): deja los datos APPCC como aprobados,
+// registrando quién y cuándo. Acto explícito (un dato desconocido nunca = "sin alérgenos").
+async function etqValidarFicha(){
+  var s=window._etq; if(!s.ref) return;
+  if(!confirm("¿Validar la ficha de «"+s.nombre+"»?\n\nConfirmas que los alérgenos, la conservación y la vida útil son correctos. Quedará registrado tu nombre y la fecha.")) return;
+  try{
+    var r=await api("/etiquetas/ficha/"+encodeURIComponent(s.ref)+"/validar",{method:"POST",body:JSON.stringify({})});
+    s.ficha=(r&&r.ficha)||s.ficha;
+    pbtToast("Ficha validada ✓",1400);
+    etqRender();
+  }catch(e){ alert("No se pudo validar: "+((e&&e.message)||e)); }
+}
 function etqFichaEditHTML(){
   var s=window._etq, f=s.ficha||{}, ops=window._etqOps||[];
   var habil = Array.isArray(f.operaciones)?f.operaciones:[];
@@ -6881,6 +6999,20 @@ function etqFichaEditHTML(){
     <input id="etqfe-cons" class="etq-in" type="text" placeholder="ej. 0-4 °C, refrigerado" value="${esc(f.conservacion||"")}">
     <label style="display:block;font-size:11.5px;color:var(--muted);margin:8px 0 3px">Alérgenos (separados por comas)</label>
     <input id="etqfe-aler" class="etq-in" type="text" placeholder="gluten, lácteos, frutos secos" value="${esc((f.alergenos||[]).join(', '))}">
+    <label style="display:block;font-size:11.5px;color:var(--muted);margin:8px 0 3px">Tipo (plan de etiquetas)</label>
+    <select id="etqfe-tipo" class="etq-in">
+      <option value="" ${!f.tipo?"selected":""}>— sin clasificar —</option>
+      <option value="elaboracion" ${f.tipo==="elaboracion"?"selected":""}>Elaboración propia (E) — se guarda</option>
+      <option value="condicional" ${f.tipo==="condicional"?"selected":""}>Al momento (C) — se sirve al instante</option>
+      <option value="terceros" ${f.tipo==="terceros"?"selected":""}>De terceros (T) — comprado hecho</option>
+      <option value="venta" ${f.tipo==="venta"?"selected":""}>Venta envasada (V)</option>
+    </select>
+    <label style="display:block;font-size:11.5px;color:var(--muted);margin:8px 0 3px">Estación</label>
+    <select id="etqfe-estacion" class="etq-in">
+      <option value="" ${!f.estacion?"selected":""}>— sin estación —</option>
+      <option value="cocina" ${f.estacion==="cocina"?"selected":""}>Cocina</option>
+      <option value="barra" ${f.estacion==="barra"?"selected":""}>Barra</option>
+    </select>
     <label style="display:block;font-size:11.5px;color:var(--muted);margin:8px 0 3px">Tipo de fecha</label>
     <select id="etqfe-tipofecha" class="etq-in">
       <option value="caducidad" ${f.tipo_fecha!=="consumo_preferente"?"selected":""}>Caducidad</option>
@@ -6914,6 +7046,8 @@ async function etqGuardarFichaEdit(){
     vida_util_dias: vida===""?null:Number(vida),
     conservacion: g("etqfe-cons").trim(),
     alergenos: aler,
+    tipo: g("etqfe-tipo"),
+    estacion: g("etqfe-estacion"),
     tipo_fecha: g("etqfe-tipofecha"),
     operaciones: (operaciones.length===ops.length)?[]:operaciones, // todas → sin restricción
     vidas_por_operacion: vidas_por_operacion,

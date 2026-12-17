@@ -2,7 +2,7 @@
 // subproductos, e impresión de esos datos en la etiqueta. Ejecutar:
 //   node tests/appcc-fichas.unit.js
 const assert = require("assert");
-const { aplicar, FICHAS, FLAG } = require("../backend/seed-appcc-fichas");
+const { aplicar, FICHAS, FLAG, FLAG_CLASIF } = require("../backend/seed-appcc-fichas");
 const appcc = require("../backend/appcc-lotes");
 const label = require("../backend/label-service");
 
@@ -22,21 +22,49 @@ const byRef = (data, ref) => (data.appcc_fichas || []).find((f) => f.id === ref)
 (async () => {
   console.log("fichas APPCC · etiquetas de productos y subproductos");
 
-  await test("siembra 73 fichas (56 productos + 6 recetas + 11 preparaciones)", () => {
+  await test("siembra 73 fichas (56 productos + 6 recetas + 11 preparaciones) ya clasificadas y validadas", () => {
     assert.strictEqual(FICHAS.length, 73);
     const data = { config: [], appcc_fichas: [] };
     const r = aplicar(fakeStore(data));
     assert.strictEqual(r.ranAny, true);
-    assert.strictEqual(r.n, 73, "crea las 73");
+    assert.strictEqual(r.creadas, 73, "crea las 73");
     assert.strictEqual(data.appcc_fichas.length, 73);
     assert.ok(data.config.some((c) => c.id === FLAG), "marca su flag");
+    // Cada ficha nace con tipo (E/C), estación y validada por la fundadora.
+    assert.ok(data.appcc_fichas.every((f) => ["elaboracion", "condicional"].includes(f.tipo)), "todas con tipo E/C");
+    assert.ok(data.appcc_fichas.every((f) => ["cocina", "barra"].includes(f.estacion)), "todas con estación");
+    assert.ok(data.appcc_fichas.every((f) => f.estado_validacion === "aprobado"), "todas validadas");
+    assert.strictEqual(byRef(data, "rec:rec-coc-salsa-m").tipo, "elaboracion");
+    assert.strictEqual(byRef(data, "rec:rec-coc-salsa-m").estacion, "cocina");
+    assert.strictEqual(byRef(data, "prod-agora-capuccino").tipo, "condicional");
+    assert.strictEqual(byRef(data, "prod-agora-capuccino").estacion, "barra");
   });
 
-  await test("es idempotente por flag (segunda pasada no crea nada)", () => {
-    const data = { config: [{ id: FLAG }], appcc_fichas: [] };
+  await test("es idempotente por flags (segunda pasada no crea ni clasifica nada)", () => {
+    const data = { config: [{ id: FLAG }, { id: FLAG_CLASIF }], appcc_fichas: [] };
     const r = aplicar(fakeStore(data));
     assert.strictEqual(r.ranAny, false);
     assert.strictEqual(data.appcc_fichas.length, 0);
+  });
+
+  await test("v2 clasifica fichas creadas por una v1 antigua (sin tipo) sin tocar lo demás", () => {
+    // Simula una BD donde la v1 anterior ya creó la ficha SIN tipo/estación.
+    const data = { config: [{ id: FLAG }], appcc_fichas: [
+      { id: "rec:rec-coc-salsa-m", vida_util_dias: 5, alergenos: ["lácteos"], conservacion: "Refrigerado", actualizado_por: "siembra inicial" },
+    ] };
+    const r = aplicar(fakeStore(data));
+    assert.strictEqual(r.ranAny, true);
+    assert.strictEqual(r.creadas, 0, "la v1 no recrea (su flag ya está)");
+    assert.ok(r.clasificadas >= 1, "la v2 clasifica la que no tenía tipo");
+    const salsa = byRef(data, "rec:rec-coc-salsa-m");
+    assert.strictEqual(salsa.tipo, "elaboracion", "backfill de tipo");
+    assert.strictEqual(salsa.estacion, "cocina", "backfill de estación");
+    assert.strictEqual(salsa.vida_util_dias, 5, "no toca la vida existente");
+    assert.deepStrictEqual(salsa.alergenos, ["lácteos"], "no toca los alérgenos existentes");
+    assert.ok(data.config.some((c) => c.id === FLAG_CLASIF), "marca el flag de clasificación");
+    // Segunda pasada: ya no reclasifica (flag consumido).
+    const r2 = aplicar(fakeStore(data));
+    assert.strictEqual(r2.ranAny, false);
   });
 
   await test("CREATE-IF-MISSING: nunca pisa una ficha ya editada a mano", () => {

@@ -552,11 +552,13 @@ async function renderEtiquetasLoteHTML(req, especs, { autoprintWin } = {}) {
     const alList = Array.isArray(e.al) ? e.al.filter(Boolean) : [];
     const alerg = alList.length ? escapeHTML(alList.join(", ")) : "";
     const cons = escapeHTML(String(e.cons || "").trim());
+    const estadoBig = escapeHTML(String(e.estado || "").trim()); // ABIERTO / DESCONGELADO / CONGELADO…
     bloques.push(`<div class="label">
       <div class="qr"><img src="${qr}" alt="QR"><div class="code">${codigo}</div></div>
       <div class="main"><div class="top">
         <div class="titulo-row"><div class="titulo">${titulo}</div><span class="mark"><i></i><i></i><i></i></span></div>
         ${subt ? `<div class="subtitulo">${subt}</div>` : ""}
+        ${estadoBig ? `<div class="estado">${estadoBig}</div>` : ""}
         <div class="rule"></div>
         <div class="fecha">elaborado · <b>${fechaSello(prod)}</b></div>
         ${caduca ? `<div class="fecha vence">${venceTxt} · <b>${fechaSello(caduca)}</b></div>` : `<div class="fecha">sin caducidad definida</div>`}
@@ -588,7 +590,8 @@ async function renderEtiquetasLoteHTML(req, especs, { autoprintWin } = {}) {
   .mark i{ display:block; width:0.5mm; height:3.2mm; background:#000; }
   .mark i:nth-child(2){ height:4mm; }
   .subtitulo{ font-size:10px; text-transform:lowercase; letter-spacing:0.3px; margin-top:0.9mm; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .rule{ border-top:0.2mm solid #000; margin:1.5mm 0 1.3mm; }
+  .estado{ font-size:10px; font-weight:700; letter-spacing:1px; text-transform:uppercase; border:0.3mm solid #000; padding:0.3mm 1.6mm; display:inline-block; align-self:flex-start; margin-top:0.9mm; }
+  .rule{ border-top:0.2mm solid #000; margin:1.2mm 0 1.1mm; }
   .fecha{ font-size:9px; text-transform:lowercase; line-height:1.55; white-space:nowrap; }
   .fecha.vence b{ font-size:11.5px; }
   .prueba{ font-size:8px; letter-spacing:0.6px; text-transform:uppercase; border:0.25mm solid #000; padding:0.4mm 1.6mm; display:inline-block; margin-top:1mm; align-self:flex-start; }

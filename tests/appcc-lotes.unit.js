@@ -7,11 +7,34 @@ function test(n, fn) { try { fn(); console.log("  ✓ " + n); } catch (e) { fall
 
 console.log("APPCC · lotes internos");
 
-test("hay 8 tipos de operación con plantilla y campos", () => {
-  assert.strictEqual(appcc.OPERACIONES.length, 8);
+test("hay 9 tipos de operación con plantilla y campos (incluye congelación)", () => {
+  assert.strictEqual(appcc.OPERACIONES.length, 9);
   const claves = appcc.OPERACIONES.map((o) => o.k).sort();
-  assert.deepStrictEqual(claves, ["apertura", "descongelacion", "division", "elaboracion", "preparacion", "produccion_bebidas", "reenvasado", "reimpresion"].sort());
+  assert.deepStrictEqual(claves, ["apertura", "congelacion", "descongelacion", "division", "elaboracion", "preparacion", "produccion_bebidas", "reenvasado", "reimpresion"].sort());
   appcc.OPERACIONES.forEach((o) => { assert.ok(o.nombre && Array.isArray(o.campos), o.k + " sin campos"); });
+});
+
+test("estadoEtiqueta: cada operación tiene su palabra GRANDE para la etiqueta", () => {
+  assert.strictEqual(appcc.estadoEtiqueta("apertura"), "ABIERTO");
+  assert.strictEqual(appcc.estadoEtiqueta("descongelacion"), "DESCONGELADO");
+  assert.strictEqual(appcc.estadoEtiqueta("congelacion"), "CONGELADO");
+  assert.strictEqual(appcc.estadoEtiqueta("elaboracion"), "ELABORADO");
+  assert.strictEqual(appcc.estadoEtiqueta("produccion_bebidas"), "PRODUCIDO");
+  assert.strictEqual(appcc.estadoEtiqueta("reimpresion"), ""); // no crea lote → sin estado
+});
+
+test("congelación: crea lote, calcula límite y la etiqueta sale CONGELADO (RD 1021/2022)", () => {
+  const op = appcc.operacion("congelacion");
+  assert.ok(op && op.crea_lote && op.calcula_limite);
+  const lote = appcc.construirLote(op, { cantidad: "1,5 kg", num_etiquetas: 2 },
+    { producto: "Croissant masa", ref: "rec:cx", ficha: { vida_util_dias: 30, alergenos: ["gluten"], conservacion: "congelado -18 °C" }, now: "2026-10-02T12:00:00Z", usuario: "Moni" });
+  assert.strictEqual(lote.operacion, "congelacion");
+  assert.ok(lote.fecha_limite_interna); // vida 30 días
+  const especs = appcc.especsImpresion(lote, 2);
+  assert.strictEqual(especs.length, 2);
+  assert.strictEqual(especs[0].estado, "CONGELADO");
+  assert.deepStrictEqual(especs[0].al, ["gluten"]);
+  assert.strictEqual(especs[0].cons, "congelado -18 °C");
 });
 
 test("validar: reenvasado exige proveedor + lote original + caducidad + nº, con mensajes concretos", () => {
@@ -131,6 +154,7 @@ test("especsImpresion: N copias, con caducidad y lote en la línea de estado", (
   assert.strictEqual(especs[0].n, "Jamón braseado");
   assert.strictEqual(especs[0].cad, "2026-10-07T00:00:00Z");
   assert.ok(especs[0].est.includes("lote LC-9931"));
+  assert.strictEqual(especs[0].estado, "REENVASADO"); // palabra GRANDE de la etiqueta
 });
 
 test("estados válidos", () => {

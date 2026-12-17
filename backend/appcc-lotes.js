@@ -68,6 +68,16 @@ const OPERACIONES = [
     ],
   },
   {
+    k: "congelacion", nombre: "Congelación", icono: "🧊",
+    descripcion: "Congelas una elaboración propia. La etiqueta indica elaboración, congelación y caducidad del congelado (RD 1021/2022).",
+    crea_lote: true, usa_lote_existente: false, calcula_limite: true,
+    campos: [
+      { k: "lotes_origen", label: "Lotes de los ingredientes/elaboración", tipo: "lotes_origen", req: false },
+      { k: "cantidad", label: "Cantidad congelada", tipo: "texto", req: false },
+      { k: "num_etiquetas", label: "Nº de etiquetas", tipo: "numero", req: true, msg: "Indica cuántas etiquetas imprimir (mínimo 1)." },
+    ],
+  },
+  {
     k: "produccion_bebidas", nombre: "Producción de bebidas", icono: "🥤",
     descripcion: "Produces un lote de bebida (burbujas, spritz, cold brew…).",
     crea_lote: true, usa_lote_existente: false, calcula_limite: true,
@@ -105,6 +115,15 @@ const OPERACIONES = [
   },
 ];
 function operacion(k) { return OPERACIONES.find((o) => o.k === k) || null; }
+
+// Estado GRANDE que se imprime en la etiqueta (lo que ve el equipo de un vistazo):
+// ABIERTO / DESCONGELADO / CONGELADO / COCINADO… según la operación.
+const ESTADO_ETIQUETA = {
+  apertura: "ABIERTO", reenvasado: "REENVASADO", elaboracion: "ELABORADO",
+  descongelacion: "DESCONGELADO", congelacion: "CONGELADO", produccion_bebidas: "PRODUCIDO",
+  preparacion: "PREPARADO", division: "FRACCIONADO",
+};
+function estadoEtiqueta(k) { return ESTADO_ETIQUETA[k] || ""; }
 
 // ── Fecha límite interna ─────────────────────────────────────────────────────
 // Se calcula SOLO si hay vida útil configurada. Nunca supera la caducidad
@@ -232,6 +251,7 @@ function especsImpresion(lote, copies) {
     loteId: lote.id,
     al: Array.isArray(lote.alergenos) ? lote.alergenos.filter(Boolean) : [], // alérgenos (obligatorio en etiqueta)
     cons: lote.conservacion || "",                                           // conservación
+    estado: estadoEtiqueta(lote.operacion),                                  // estado GRANDE (ABIERTO/DESCONGELADO/CONGELADO…)
   };
   if (venceISO) { espec.cad = venceISO; espec.venceLabel = venceLabel; }
   const out = [];
@@ -240,6 +260,6 @@ function especsImpresion(lote, copies) {
 }
 
 module.exports = {
-  ESTADOS, estadoValido, OPERACIONES, operacion,
+  ESTADOS, estadoValido, OPERACIONES, operacion, estadoEtiqueta,
   calcularFechaLimite, validar, nuevoLoteId, vidaUtilDe, construirLote, especsImpresion,
 };

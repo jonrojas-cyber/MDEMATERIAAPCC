@@ -79,6 +79,9 @@ function construirCatalogo() {
     const item = {
       ref: it.ref, nombre: it.nombre, categoria: it.categoria, fuente: it.fuente,
       vida_dias: vida, tiene_ficha: !!ficha, estado, inactivo,
+      tipo: ficha ? (ficha.tipo || null) : null,                                   // E/T/C/V
+      estacion: ficha ? (ficha.estacion || null) : null,                           // cocina/barra
+      validacion: ficha ? (ficha.estado_validacion || "borrador") : "sin_ficha",   // borrador/pendiente/aprobado
       origen: origenTxt[it.fuente] || "Manual",
       agora_id: p ? (p.agora_id || null) : null,
       familia, subfamilia: p ? (p.subfamilia || null) : null,
@@ -239,6 +242,13 @@ router.post("/ficha/:ref", express.json(), async (req, res) => {
   if (b.conservacion != null) campos.conservacion = String(b.conservacion).slice(0, 80);
   if (b.notas != null) campos.notas = String(b.notas).slice(0, 400);
   if (Array.isArray(b.alergenos)) campos.alergenos = b.alergenos.map((a) => String(a).slice(0, 40)).slice(0, 20);
+  // Clasificación del plan de etiquetas: E=elaboración propia · T=terceros ·
+  // C=condicional (al momento) · V=venta envasada. Y estación (cocina/barra).
+  if (b.tipo != null) { const t = String(b.tipo); if (["elaboracion", "terceros", "condicional", "venta"].includes(t)) campos.tipo = t; }
+  if (b.estacion != null) campos.estacion = String(b.estacion).slice(0, 40);
+  // Estado de validación: cualquiera puede dejarla en borrador/pendiente; "aprobado"
+  // SOLO por el responsable vía POST /ficha/:ref/validar (deja quién y cuándo).
+  if (b.estado_validacion != null) { const v = String(b.estado_validacion); if (["borrador", "pendiente"].includes(v)) campos.estado_validacion = v; }
   // Campos PROPIOS de APPCC (no se sobrescriben desde Ágora).
   if (b.proveedor != null) campos.proveedor = String(b.proveedor).slice(0, 80);
   if (b.tipo_producto != null) campos.tipo_producto = String(b.tipo_producto).slice(0, 60);
@@ -273,6 +283,26 @@ router.post("/ficha/:ref", express.json(), async (req, res) => {
   campos.actualizado_por = (req.user && req.user.nombre) || "";
   if (store.findById("appcc_fichas", ref)) store.update("appcc_fichas", ref, campos);
   else store.insert("appcc_fichas", { ...prev, ...campos });
+  await store.flush();
+  res.json({ ok: true, ficha: store.findById("appcc_fichas", ref) });
+});
+
+// Validación de la ficha (APPCC): SOLO el responsable/admin la aprueba, y queda
+// registrado quién y cuándo (evidencia). Datos desconocidos nunca = "sin alérgenos":
+// la aprobación es un acto explícito del responsable sobre la ficha ya rellena.
+router.post("/ficha/:ref/validar", express.json(), async (req, res) => {
+  if (!req.user || req.user.rol !== "admin") return res.status(403).json({ error: "Solo el responsable puede validar una ficha." });
+  const ref = decodeURIComponent(req.params.ref);
+  const prev = store.findById("appcc_fichas", ref);
+  if (!prev) return res.status(404).json({ error: "No existe la ficha; rellénala antes de validar." });
+  const campos = { estado_validacion: "aprobado", validado_por: (req.user && req.user.nombre) || "", validado_en: new Date().toISOString() };
+  store.update("appcc_fichas", ref, campos);
+  try {
+    require("../auditoria").registrar(req, {
+      accion: "ficha_appcc_validada", entidad: "appcc_fichas", entidad_id: ref,
+      resumen: `Ficha validada: ${prev.nombre_visto || ref}`, meta: { ref },
+    });
+  } catch (e) {}
   await store.flush();
   res.json({ ok: true, ficha: store.findById("appcc_fichas", ref) });
 });
@@ -366,6 +396,46 @@ router.get("/lotes/:id", (req, res) => {
   res.json(l);
 });
 
+// Vista de turno: lotes internos ACTIVOS agrupados por estación, con "fuera de
+// plazo" y "vence hoy", y el recuento de fichas pendientes de validar. Reutiliza
+// lotes_internos + el catálogo; horas en Europe/Madrid.
+router.get("/turno", (req, res) => {
+  const tz = require("../tz");
+  const fichas = fichasPorRef();
+  const hoy = tz.fechaLocal(new Date());
+  const ahora = Date.now();
+  const lotes = (store.readAll("lotes_internos") || []).filter((l) => l.estado === "activo");
+  const filas = lotes.map((l) => {
+    const lim = l.fecha_limite_interna || l.caducidad_original || null;
+    const f = fichas[l.ref] || {};
+    let urgencia = "sin_fecha";
+    if (lim) {
+      const t = new Date(lim).getTime();
+      if (!isNaN(t)) urgencia = (t < ahora) ? "fuera_plazo" : (tz.fechaLocal(lim) === hoy ? "vence_hoy" : "ok");
+    }
+    return { id: l.id, producto: l.producto, estacion: f.estacion || "sin estación",
+      operacion: l.operacion_nombre, vence: lim ? tz.fechaHora(lim) : null, vence_iso: lim, urgencia };
+  });
+  const orden = { fuera_plazo: 0, vence_hoy: 1, sin_fecha: 2, ok: 3 };
+  filas.sort((a, b) => (orden[a.urgencia] - orden[b.urgencia]) || String(a.vence_iso || "").localeCompare(String(b.vence_iso || "")));
+  const por_estacion = {};
+  filas.forEach((x) => { (por_estacion[x.estacion] = por_estacion[x.estacion] || []).push(x); });
+  const pendientes = construirCatalogo().filter((it) => it.fuente !== "materia" && it.validacion !== "aprobado");
+  res.json({
+    hoy,
+    resumen: {
+      fuera_plazo: filas.filter((x) => x.urgencia === "fuera_plazo").length,
+      vence_hoy: filas.filter((x) => x.urgencia === "vence_hoy").length,
+      activos: filas.length,
+      pendientes_validar: pendientes.length,
+    },
+    fuera_plazo: filas.filter((x) => x.urgencia === "fuera_plazo"),
+    vence_hoy: filas.filter((x) => x.urgencia === "vence_hoy"),
+    por_estacion,
+    pendientes_validar: pendientes.slice(0, 100).map((it) => ({ ref: it.ref, nombre: it.nombre, validacion: it.validacion, estacion: it.estacion, tipo: it.tipo })),
+  });
+});
+
 // Crea un lote interno a partir de una operación (apertura, reenvasado,
 // elaboración, descongelación, producción, preparación o división). Valida los
 // campos obligatorios con mensajes concretos antes de guardar nada.
@@ -439,6 +509,14 @@ router.post("/lotes/:id/estado", express.json(), async (req, res) => {
   const b = req.body || {};
   const estado = String(b.estado || "");
   if (!appcc.estadoValido(estado)) return res.status(400).json({ error: "Estado no válido. Usa: " + appcc.ESTADOS.join(", ") + "." });
+  // No se puede marcar como ACTIVO (apto para usar) un lote cuya fecha límite ya pasó:
+  // un lote vencido va a caducado/descartado, nunca de vuelta a activo (regla APPCC).
+  if (estado === "activo") {
+    const lim = lote.fecha_limite_interna || lote.caducidad_original || null;
+    if (lim && new Date(lim).getTime() < Date.now()) {
+      return res.status(409).json({ error: "Este lote está fuera de plazo; no puede marcarse como activo. Márcalo caducado o descartado." });
+    }
+  }
   const now = new Date().toISOString();
   const usuario = (req.user && req.user.nombre) || "";
   const historial = Array.isArray(lote.historial) ? lote.historial.slice() : [];

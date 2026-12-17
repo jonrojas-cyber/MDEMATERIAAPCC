@@ -93,6 +93,50 @@ async function esperar() {
         assert.deepStrictEqual(zlib.gunzipSync(comp.body), plano.body, "mismo cuerpo tras descomprimir");
       } // si el JSON es < umbral, no se comprime: es correcto, no se fuerza
     });
+
+    // Helpers de login para las rutas APPCC.
+    const login = (usuario, pin) => fetch(BASE + "/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ usuario, pin }) }).then((r) => r.json());
+    const authJson = (tok) => ({ Authorization: "Bearer " + tok, "Content-Type": "application/json" });
+
+    await test("APPCC · etiquetas/turno devuelve resumen y agrupación por estación", async () => {
+      const admin = await login("Moni", "3333");
+      const r = await fetch(BASE + "/api/etiquetas/turno", { headers: { Authorization: "Bearer " + admin.token } });
+      assert.strictEqual(r.status, 200, "200");
+      const j = await r.json();
+      assert.ok(j.resumen && ["fuera_plazo", "vence_hoy", "activos", "pendientes_validar"].every((k) => typeof j.resumen[k] === "number"), "resumen con los 4 contadores");
+      assert.ok(j.por_estacion && typeof j.por_estacion === "object", "agrupación por estación");
+      assert.ok(Array.isArray(j.fuera_plazo) && Array.isArray(j.vence_hoy) && Array.isArray(j.pendientes_validar), "listas presentes");
+      assert.ok(typeof j.hoy === "string", "fecha de hoy (Europe/Madrid)");
+    });
+
+    await test("APPCC · validar ficha: el equipo NO puede (403), el responsable sí (deja quién/cuándo)", async () => {
+      const equipo = await login("Lara", "2222");
+      const admin = await login("Moni", "3333");
+      const ref = "etc-dukkah";
+      // El equipo nunca valida (regla APPCC: acto del responsable).
+      const r403 = await fetch(BASE + "/api/etiquetas/ficha/" + ref + "/validar", { method: "POST", headers: authJson(equipo.token), body: "{}" });
+      assert.strictEqual(r403.status, 403, "equipo → 403");
+      // El responsable valida y queda registrado.
+      const rok = await fetch(BASE + "/api/etiquetas/ficha/" + ref + "/validar", { method: "POST", headers: authJson(admin.token), body: "{}" });
+      assert.strictEqual(rok.status, 200, "admin → 200");
+      const j = await rok.json();
+      assert.strictEqual(j.ficha.estado_validacion, "aprobado");
+      assert.ok(j.ficha.validado_por && j.ficha.validado_en, "deja quién y cuándo");
+    });
+
+    await test("APPCC · un lote fuera de plazo NO puede volver a activo (409), pero sí marcarse caducado", async () => {
+      const admin = await login("Moni", "3333");
+      // Apertura con caducidad del fabricante YA pasada → el lote está fuera de plazo.
+      const crear = await fetch(BASE + "/api/etiquetas/lotes", { method: "POST", headers: authJson(admin.token),
+        body: JSON.stringify({ ref: null, nombre: "Prueba caducada", operacion: "apertura", datos: { lote_original: "L-TEST", caducidad_original: "2020-01-01", num_etiquetas: 1 } }) });
+      const cj = await crear.json();
+      assert.ok(cj.ok && cj.lote && cj.lote.id, "crea el lote");
+      const id = encodeURIComponent(cj.lote.id);
+      const r409 = await fetch(BASE + "/api/etiquetas/lotes/" + id + "/estado", { method: "POST", headers: authJson(admin.token), body: JSON.stringify({ estado: "activo" }) });
+      assert.strictEqual(r409.status, 409, "no se reactiva un lote vencido");
+      const rok = await fetch(BASE + "/api/etiquetas/lotes/" + id + "/estado", { method: "POST", headers: authJson(admin.token), body: JSON.stringify({ estado: "caducado" }) });
+      assert.strictEqual(rok.status, 200, "sí puede marcarse caducado");
+    });
   } finally {
     srv.kill("SIGKILL");
     try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {}

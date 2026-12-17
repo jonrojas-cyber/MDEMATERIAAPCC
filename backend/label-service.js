@@ -548,6 +548,10 @@ async function renderEtiquetasLoteHTML(req, especs, { autoprintWin } = {}) {
     const resp = escapeHTML(String(e.r || "").trim()).toLowerCase();
     const cant = escapeHTML(e.c || "");
     const est = escapeHTML(e.est || "");
+    // Alérgenos (obligatorio en etiqueta; destacados) y conservación.
+    const alList = Array.isArray(e.al) ? e.al.filter(Boolean) : [];
+    const alerg = alList.length ? escapeHTML(alList.join(", ")) : "";
+    const cons = escapeHTML(String(e.cons || "").trim());
     bloques.push(`<div class="label">
       <div class="qr"><img src="${qr}" alt="QR"><div class="code">${codigo}</div></div>
       <div class="main"><div class="top">
@@ -558,7 +562,10 @@ async function renderEtiquetasLoteHTML(req, especs, { autoprintWin } = {}) {
         ${caduca ? `<div class="fecha vence">${venceTxt} · <b>${fechaSello(caduca)}</b></div>` : `<div class="fecha">sin caducidad definida</div>`}
         ${resp ? `<div class="fecha">resp · ${resp}</div>` : ""}
         ${est ? `<div class="prueba">${est}</div>` : ""}
-      </div><div class="foot"><div class="legal">Elaborado con ingredientes de origen natural. Sin colorantes. Sin conservantes.</div></div></div>
+      </div><div class="foot">
+        ${alerg ? `<div class="alerg">alérgenos · <b>${alerg}</b></div>` : ""}
+        <div class="legal">${cons ? `Conservar: ${cons}. ` : ""}Elaborado con ingredientes de origen natural.</div>
+      </div></div>
       ${cant ? `<div class="cant"><span>${cant}</span></div>` : ""}
     </div>`);
   }
@@ -585,8 +592,10 @@ async function renderEtiquetasLoteHTML(req, especs, { autoprintWin } = {}) {
   .fecha{ font-size:9px; text-transform:lowercase; line-height:1.55; white-space:nowrap; }
   .fecha.vence b{ font-size:11.5px; }
   .prueba{ font-size:8px; letter-spacing:0.6px; text-transform:uppercase; border:0.25mm solid #000; padding:0.4mm 1.6mm; display:inline-block; margin-top:1mm; align-self:flex-start; }
-  .foot{ border-top:0.3mm solid #000; padding:1.3mm 2.6mm; }
-  .legal{ font-size:6.5px; letter-spacing:0.2px; text-transform:uppercase; line-height:1.35; }
+  .foot{ border-top:0.3mm solid #000; padding:1.1mm 2.6mm; }
+  .alerg{ font-size:7.5px; text-transform:uppercase; letter-spacing:0.2px; line-height:1.25; margin-bottom:0.6mm; }
+  .alerg b{ font-weight:700; text-decoration:underline; }
+  .legal{ font-size:6.5px; letter-spacing:0.2px; text-transform:uppercase; line-height:1.3; }
   .cant{ width:7.5mm; flex:0 0 7.5mm; border-left:0.3mm solid #000; display:flex; align-items:center; justify-content:center; }
   .cant span{ writing-mode:vertical-rl; transform:rotate(180deg); font-size:11px; letter-spacing:1px; text-transform:lowercase; white-space:nowrap; }
   @media screen{ body{ background:#ddd; padding:16px; } .label{ margin:0 auto 10px; box-shadow:0 0 0 1px #999; } }

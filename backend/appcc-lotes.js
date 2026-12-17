@@ -230,6 +230,8 @@ function especsImpresion(lote, copies) {
     r: lote.usuario || "",
     p: lote.fecha_manipulacion,
     loteId: lote.id,
+    al: Array.isArray(lote.alergenos) ? lote.alergenos.filter(Boolean) : [], // alérgenos (obligatorio en etiqueta)
+    cons: lote.conservacion || "",                                           // conservación
   };
   if (venceISO) { espec.cad = venceISO; espec.venceLabel = venceLabel; }
   const out = [];

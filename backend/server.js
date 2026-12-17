@@ -614,6 +614,9 @@ store
     require("./seed-usuarios").seedUsuarios().catch((e) => console.error("seed/migración falló:", e && e.message));
     // Siembra idempotente de la carta de cocina (Crunch, Tostas, Croissants + elaboraciones).
     require("./seed-cocina").seedCocina().catch((e) => console.error("seed/migración falló:", e && e.message));
+    // Siembra idempotente de las fichas APPCC (alérgenos/conservación/vida útil de
+    // productos y subproductos, derivados de los escandallos y confirmados). CREATE-IF-MISSING.
+    require("./seed-appcc-fichas").seedAppccFichas().catch((e) => console.error("seed/migración falló:", e && e.message));
     // Rellena las recetas del TPV (café 17 g + leche/té/iced matcha) para que la
     // venta descuente stock. Idempotente; nunca pisa una receta ya puesta.
     require("./seed-escandallos-tpv").seedEscandallosTpv().catch((e) => console.error("seed/migración falló:", e && e.message));

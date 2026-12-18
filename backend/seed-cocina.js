@@ -456,6 +456,18 @@ const BATCHES = [
       { entity: "productos", id: "prod-croissant-dulce-leche", campos: { categoria: "repostería" } },
     ],
   },
+  // MATCHA LATTE · un solo producto (decisión de Mónica: manda Ágora). Había dos
+  // gemelos idénticos y activos: prod-005 (propio, con su escandallo) y
+  // prod-agora-matcha-latte (espejo de Ágora). Para que el duplicado NO reaparezca
+  // al sincronizar, se conserva el de Ágora (asegurándole el escandallo) y se archiva
+  // el propio. No se pierde nada: el escandallo es el mismo (matcha 2,5 g + leche 180).
+  {
+    flag: "cocina_matcha_latte_unico_v1",
+    actualizaciones: [
+      { entity: "productos", id: "prod-agora-matcha-latte", campos: { ingredientes: [ { materia_id: "mat-matcha", cantidad: 2.5 }, { materia_id: "mat-leche-fresca", cantidad: 180 } ] } },
+      { entity: "productos", id: "prod-005", campos: { activo: false, archivado_motivo: "duplicado de Matcha latte (manda Ágora)" } },
+    ],
+  },
 ];
 
 // Flags de todos los lotes (para tests y trazabilidad).

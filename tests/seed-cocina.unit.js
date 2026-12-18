@@ -60,6 +60,22 @@ test("es idempotente: segunda pasada no duplica", () => {
   assert.strictEqual(data.productos.length + data.materias.length + data.recetas.length, antes);
 });
 
+test("matcha latte único: archiva prod-005 (propio) y conserva el de Ágora con su escandallo", () => {
+  // Los dos gemelos vienen de otros seeds; aquí los pre-sembramos para probar el lote.
+  const data = { materias: [], recetas: [], productos: [
+    { id: "prod-005", nombre: "Matcha Latte", activo: true, ingredientes: [{ materia_id: "mat-matcha", cantidad: 2.5 }, { materia_id: "mat-leche-fresca", cantidad: 180 }] },
+    { id: "prod-agora-matcha-latte", nombre: "Matcha latte", activo: true, ingredientes: [] },
+  ], config: [] };
+  const st = fakeStore(data);
+  aplicar(st);
+  const propio = data.productos.find((p) => p.id === "prod-005");
+  const agora = data.productos.find((p) => p.id === "prod-agora-matcha-latte");
+  assert.strictEqual(propio.activo, false, "el de Control M queda archivado");
+  assert.notStrictEqual(agora.activo, false, "el de Ágora sigue activo");
+  assert.ok(agora.ingredientes.some((i) => i.materia_id === "mat-matcha" && i.cantidad === 2.5), "al de Ágora se le asegura el escandallo (matcha)");
+  assert.ok(agora.ingredientes.some((i) => i.materia_id === "mat-leche-fresca" && i.cantidad === 180), "y la leche");
+});
+
 test("no respawnea lo borrado: si el flag existe, no re-inserta", () => {
   const data = { materias: [], recetas: [], productos: [], config: FLAGS.map((f) => ({ id: f, hecho: true })) };
   const st = fakeStore(data);

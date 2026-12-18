@@ -2,7 +2,7 @@
 // subproductos, e impresión de esos datos en la etiqueta. Ejecutar:
 //   node tests/appcc-fichas.unit.js
 const assert = require("assert");
-const { aplicar, FICHAS, ALERG_PROV, FLAG, FLAG_CLASIF, FLAG_ALERG } = require("../backend/seed-appcc-fichas");
+const { aplicar, FICHAS, ALERG_PROV, PENDIENTES_REVISION, FLAG, FLAG_CLASIF, FLAG_ALERG, FLAG_PEND } = require("../backend/seed-appcc-fichas");
 const appcc = require("../backend/appcc-lotes");
 const label = require("../backend/label-service");
 
@@ -36,7 +36,12 @@ const byRef = (data, ref) => (data.appcc_fichas || []).find((f) => f.id === ref)
     assert.strictEqual(v1.length, 73);
     assert.ok(v1.every((f) => ["elaboracion", "condicional"].includes(f.tipo)), "todas con tipo E/C");
     assert.ok(v1.every((f) => ["cocina", "barra"].includes(f.estacion)), "todas con estación");
-    assert.ok(v1.every((f) => f.estado_validacion === "aprobado"), "todas validadas");
+    // Todas validadas salvo las que v4 pone en revisión.
+    const pendRefs = new Set(PENDIENTES_REVISION.map((p) => p.ref));
+    assert.ok(v1.filter((f) => !pendRefs.has(f.id)).every((f) => f.estado_validacion === "aprobado"), "las no-revisadas quedan validadas");
+    assert.strictEqual(r.pendientes, PENDIENTES_REVISION.length, "v4 baja a pendiente las de receta en revisión");
+    assert.strictEqual(byRef(data, "prod-crunch-coleccion").estado_validacion, "pendiente", "Crunch Colección en revisión");
+    assert.strictEqual(byRef(data, "prod-crunch-coleccion").validado_por, null, "sin validador mientras está en revisión");
     assert.strictEqual(byRef(data, "rec:rec-coc-salsa-m").tipo, "elaboracion");
     assert.strictEqual(byRef(data, "rec:rec-coc-salsa-m").estacion, "cocina");
     assert.strictEqual(byRef(data, "prod-agora-capuccino").tipo, "condicional");
@@ -53,7 +58,7 @@ const byRef = (data, ref) => (data.appcc_fichas || []).find((f) => f.id === ref)
   });
 
   await test("es idempotente por flags (segunda pasada no crea ni clasifica nada)", () => {
-    const data = { config: [{ id: FLAG }, { id: FLAG_CLASIF }, { id: FLAG_ALERG }], appcc_fichas: [] };
+    const data = { config: [{ id: FLAG }, { id: FLAG_CLASIF }, { id: FLAG_ALERG }, { id: FLAG_PEND }], appcc_fichas: [] };
     const r = aplicar(fakeStore(data));
     assert.strictEqual(r.ranAny, false);
     assert.strictEqual(data.appcc_fichas.length, 0);

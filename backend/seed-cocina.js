@@ -468,6 +468,25 @@ const BATCHES = [
       { entity: "productos", id: "prod-005", campos: { activo: false, archivado_motivo: "duplicado de Matcha latte (manda Ágora)" } },
     ],
   },
+  // TANDA 2 de decisiones (auditoría carta↔fichas, dic-2026). Decisiones de la fundadora:
+  //  · Dulce equilibrio (Ágora) ≡ Croissant · Pistacho (mismo escandallo exacto):
+  //    manda Ágora → se archiva el gemelo propio. (Dulce origen/colección NO tienen
+  //    gemelo propio, se quedan como están.)
+  //  · Materias viejas duplicadas (solo cuelgan de productos inactivos): archivadas
+  //    (archivado:true las oculta del buscador de etiquetas; conviven con las mat-coc-*).
+  // NOTA: las erratas "Ices americano" / "MÉXICO DESCAFEINADO" NO se renombran: es como
+  // Ágora las exporta y el conector de ventas casa por ese nombre; renombrarlas aquí
+  // desligaría las ventas. Se corrigen en Ágora, o con un alias de visualización aparte.
+  {
+    flag: "cocina_tanda2_decisiones_v1",
+    actualizaciones: [
+      { entity: "productos", id: "prod-croissant-pistacho", campos: { activo: false, archivado_motivo: "duplicado de Dulce equilibrio (manda Ágora)" } },
+      { entity: "materias", id: "mat-001", campos: { archivado: true } },
+      { entity: "materias", id: "mat-002", campos: { archivado: true } },
+      { entity: "materias", id: "mat-004", campos: { archivado: true } },
+      { entity: "materias", id: "mat-005", campos: { archivado: true } },
+    ],
+  },
 ];
 
 // Flags de todos los lotes (para tests y trazabilidad).

@@ -44,6 +44,7 @@ function construirCatalogo() {
   // no duplicar la entrada en el buscador.
   const producidas = new Set((store.readAll("recetas") || []).map((r) => r.produce_materia_id).filter(Boolean));
   (store.readAll("materias") || []).forEach((m) => {
+    if (m.archivado === true) return; // materia archivada (p. ej. duplicado viejo): fuera del buscador
     if (producidas.has(m.id)) return; // su receta ya está en el catálogo
     items.push({ ref: "mat:" + m.id, nombre: m.nombre, categoria: "Materia prima", fuente: "materia",
       vida_dato: m.vida_util_horas != null ? Math.round((m.vida_util_horas / 24) * 10) / 10 : null });

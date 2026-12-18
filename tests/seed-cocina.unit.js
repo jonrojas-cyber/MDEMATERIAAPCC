@@ -76,6 +76,15 @@ test("matcha latte único: archiva prod-005 (propio) y conserva el de Ágora con
   assert.ok(agora.ingredientes.some((i) => i.materia_id === "mat-leche-fresca" && i.cantidad === 180), "y la leche");
 });
 
+test("tanda 2: archiva Croissant·Pistacho (= Dulce equilibrio) y las materias viejas duplicadas", () => {
+  const data = { materias: [{ id: "mat-001", nombre: "Aguacate" }, { id: "mat-005", nombre: "Tomate" }], recetas: [], productos: [], config: [] };
+  const st = fakeStore(data);
+  aplicar(st);
+  assert.strictEqual(data.productos.find((p) => p.id === "prod-croissant-pistacho").activo, false, "Croissant·Pistacho archivado (duplicado de Dulce equilibrio)");
+  assert.strictEqual(data.materias.find((m) => m.id === "mat-001").archivado, true, "materia vieja archivada");
+  assert.strictEqual(data.materias.find((m) => m.id === "mat-005").archivado, true, "materia vieja archivada");
+});
+
 test("no respawnea lo borrado: si el flag existe, no re-inserta", () => {
   const data = { materias: [], recetas: [], productos: [], config: FLAGS.map((f) => ({ id: f, hecho: true })) };
   const st = fakeStore(data);

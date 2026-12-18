@@ -14,6 +14,27 @@ const store = require("./data-store");
 
 const FLAG = "appcc_fichas_v1";
 const FLAG_CLASIF = "appcc_fichas_v2_clasificacion";
+const FLAG_ALERG = "appcc_fichas_v3_alergenos_provisionales";
+
+// v3 · Productos ACTIVOS que se vendían con los alérgenos en blanco. Se les crea
+// una ficha PROVISIONAL (estado_validacion "pendiente") heredando los alérgenos
+// que la propia app ya declara en el producto equivalente (no se inventa ninguno;
+// sobre-declarar es el error seguro). La fundadora los valida/completa después.
+// Solo se crea si la ficha no existe o no tiene alérgenos: nunca pisa lo ya puesto.
+const ALERG_PROV = [
+  { ref: "prod-agora-dulce-origen", nombre: "Dulce origen", alergenos: ["gluten", "huevo", "lácteos"], estacion: "barra",
+    nota: "Provisional (= croissant de mantequilla). Confirmar con la ficha real." },
+  { ref: "prod-agora-dulce-equilibrio", nombre: "Dulce equilibrio", alergenos: ["gluten", "huevo", "lácteos", "frutos de cáscara"], estacion: "barra",
+    nota: "Provisional (= Croissant · Pistacho). Confirmar." },
+  { ref: "prod-agora-dulce-coleccion", nombre: "Dulce colección", alergenos: ["gluten", "frutos de cáscara"], estacion: "barra",
+    nota: "Cookie de pistacho. Provisional; falta ficha del obrador: confirmar huevo/lácteos/soja." },
+  { ref: "prod-agora-jamon-braseado-y-queso-edam", nombre: "Jamón braseado y queso Edam", alergenos: ["lácteos"], estacion: "cocina",
+    nota: "Provisional por el Edam (lácteos). Revisar la ficha del jamón." },
+  { ref: "prod-fit-ice-latte", nombre: "Ice Latte proteico · lata", alergenos: ["gluten"], estacion: "barra",
+    nota: "Provisional por la leche de avena (gluten). Falta el origen de la proteína. Lata: validar proceso y vida útil antes de vender." },
+  { ref: "prod-fit-matcha-colageno", nombre: "Matcha colágeno lima-limón · lata", alergenos: [], estacion: "barra",
+    nota: "SIN alérgenos confirmados: falta el origen del colágeno (si es marino → PESCADO). No vender la lata hasta validar la ficha." },
+];
 
 const FICHAS = [
   {"ref":"prod-005","nombre":"Matcha Latte","tipo":"condicional","estacion":"barra","vida_util_dias":null,"conservacion":"","tipo_fecha":"","alergenos":["lácteos"]},
@@ -144,14 +165,42 @@ function aplicar(st) {
     ranAny = true;
   }
 
-  return { ranAny, n: creadas, creadas, clasificadas };
+  // v3 · fichas provisionales de alérgenos para productos activos sin ficha/alérgenos.
+  let provisionales = 0;
+  if (!hechos.has(FLAG_ALERG)) {
+    ALERG_PROV.forEach((p) => {
+      const ex = st.findById("appcc_fichas", p.ref);
+      // No pisar: si ya hay ficha CON alérgenos, se respeta.
+      if (ex && Array.isArray(ex.alergenos) && ex.alergenos.length) return;
+      const ficha = {
+        id: p.ref,
+        alergenos: Array.isArray(p.alergenos) ? p.alergenos : [],
+        estado_validacion: "pendiente",     // la fundadora valida/completa
+        tipo: (ex && ex.tipo) || "condicional",
+        estacion: (ex && ex.estacion) || p.estacion || "",
+        notas: p.nota,
+        nombre_visto: p.nombre,
+        vida_util_dias: ex ? ex.vida_util_dias : null,
+        conservacion: (ex && ex.conservacion) || "",
+        actualizado_en: ahora,
+        actualizado_por: "siembra · alérgenos provisionales",
+      };
+      if (ex) st.update("appcc_fichas", p.ref, ficha);
+      else st.insert("appcc_fichas", ficha);
+      provisionales++;
+    });
+    st.insert("config", { id: FLAG_ALERG, hecho: true, fecha: ahora });
+    ranAny = true;
+  }
+
+  return { ranAny, n: creadas, creadas, clasificadas, provisionales };
 }
 
 async function seedAppccFichas() {
   try {
     const r = aplicar(store);
-    if (r.ranAny) { await store.flush(); console.log(`Seed fichas APPCC · ${r.creadas} creadas · ${r.clasificadas} clasificadas (tipo/estación/validación).`); }
+    if (r.ranAny) { await store.flush(); console.log(`Seed fichas APPCC · ${r.creadas} creadas · ${r.clasificadas} clasificadas · ${r.provisionales} alérgenos provisionales.`); }
   } catch (e) { console.error("No se pudieron sembrar las fichas APPCC:", e.message); }
 }
 
-module.exports = { seedAppccFichas, aplicar, FICHAS, FLAG, FLAG_CLASIF };
+module.exports = { seedAppccFichas, aplicar, FICHAS, ALERG_PROV, FLAG, FLAG_CLASIF, FLAG_ALERG };

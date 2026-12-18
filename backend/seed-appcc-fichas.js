@@ -15,6 +15,16 @@ const store = require("./data-store");
 const FLAG = "appcc_fichas_v1";
 const FLAG_CLASIF = "appcc_fichas_v2_clasificacion";
 const FLAG_ALERG = "appcc_fichas_v3_alergenos_provisionales";
+const FLAG_PEND = "appcc_fichas_v4_pendientes_revision";
+
+// v4 · Fichas que se sembraron "aprobadas" pero cuya receta real está en revisión
+// (la fundadora confirmó que la composición sembrada no es la definitiva). Se
+// bajan a "pendiente" para que la app no afirme un dato sin validar y aparezcan en
+// la vista de turno. No se tocan los alérgenos (sobre-declarar es el error seguro).
+const PENDIENTES_REVISION = [
+  { ref: "prod-crunch-coleccion",
+    nota: "Composición en revisión: la receta real es la del plan (cabeza de lomo + crema de queso payoyo + pimiento rojo asado + pepinillo agridulce). Faltan los gramos. Los alérgenos actuales (gluten/huevo/lácteos) son de la versión antigua; al confirmar la receta quedarán gluten/lácteos (sin huevo) + revisar pepinillo." },
+];
 
 // v3 · Productos ACTIVOS que se vendían con los alérgenos en blanco. Se les crea
 // una ficha PROVISIONAL (estado_validacion "pendiente") heredando los alérgenos
@@ -193,7 +203,27 @@ function aplicar(st) {
     ranAny = true;
   }
 
-  return { ranAny, n: creadas, creadas, clasificadas, provisionales };
+  // v4 · bajar a "pendiente" las fichas cuya receta está en revisión.
+  let pendientes = 0;
+  if (!hechos.has(FLAG_PEND)) {
+    PENDIENTES_REVISION.forEach((p) => {
+      const ex = st.findById("appcc_fichas", p.ref);
+      if (!ex) return; // si no hay ficha, no se crea aquí
+      st.update("appcc_fichas", p.ref, {
+        estado_validacion: "pendiente",
+        validado_por: null,
+        validado_en: null,
+        notas: p.nota,
+        actualizado_en: ahora,
+        actualizado_por: "siembra · receta en revisión",
+      });
+      pendientes++;
+    });
+    st.insert("config", { id: FLAG_PEND, hecho: true, fecha: ahora });
+    ranAny = true;
+  }
+
+  return { ranAny, n: creadas, creadas, clasificadas, provisionales, pendientes };
 }
 
 async function seedAppccFichas() {
@@ -203,4 +233,4 @@ async function seedAppccFichas() {
   } catch (e) { console.error("No se pudieron sembrar las fichas APPCC:", e.message); }
 }
 
-module.exports = { seedAppccFichas, aplicar, FICHAS, ALERG_PROV, FLAG, FLAG_CLASIF, FLAG_ALERG };
+module.exports = { seedAppccFichas, aplicar, FICHAS, ALERG_PROV, PENDIENTES_REVISION, FLAG, FLAG_CLASIF, FLAG_ALERG, FLAG_PEND };

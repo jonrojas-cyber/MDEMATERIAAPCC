@@ -2,7 +2,7 @@
 // subproductos, e impresión de esos datos en la etiqueta. Ejecutar:
 //   node tests/appcc-fichas.unit.js
 const assert = require("assert");
-const { aplicar, FICHAS, FLAG, FLAG_CLASIF } = require("../backend/seed-appcc-fichas");
+const { aplicar, FICHAS, ALERG_PROV, FLAG, FLAG_CLASIF, FLAG_ALERG } = require("../backend/seed-appcc-fichas");
 const appcc = require("../backend/appcc-lotes");
 const label = require("../backend/label-service");
 
@@ -28,20 +28,32 @@ const byRef = (data, ref) => (data.appcc_fichas || []).find((f) => f.id === ref)
     const r = aplicar(fakeStore(data));
     assert.strictEqual(r.ranAny, true);
     assert.strictEqual(r.creadas, 73, "crea las 73");
-    assert.strictEqual(data.appcc_fichas.length, 73);
+    assert.strictEqual(data.appcc_fichas.length, 73 + ALERG_PROV.length, "73 del v1 + provisionales del v3");
     assert.ok(data.config.some((c) => c.id === FLAG), "marca su flag");
-    // Cada ficha nace con tipo (E/C), estación y validada por la fundadora.
-    assert.ok(data.appcc_fichas.every((f) => ["elaboracion", "condicional"].includes(f.tipo)), "todas con tipo E/C");
-    assert.ok(data.appcc_fichas.every((f) => ["cocina", "barra"].includes(f.estacion)), "todas con estación");
-    assert.ok(data.appcc_fichas.every((f) => f.estado_validacion === "aprobado"), "todas validadas");
+    // Las 73 del v1 nacen con tipo (E/C), estación y validadas por la fundadora.
+    const v1refs = new Set(FICHAS.map((f) => f.ref));
+    const v1 = data.appcc_fichas.filter((f) => v1refs.has(f.id));
+    assert.strictEqual(v1.length, 73);
+    assert.ok(v1.every((f) => ["elaboracion", "condicional"].includes(f.tipo)), "todas con tipo E/C");
+    assert.ok(v1.every((f) => ["cocina", "barra"].includes(f.estacion)), "todas con estación");
+    assert.ok(v1.every((f) => f.estado_validacion === "aprobado"), "todas validadas");
     assert.strictEqual(byRef(data, "rec:rec-coc-salsa-m").tipo, "elaboracion");
     assert.strictEqual(byRef(data, "rec:rec-coc-salsa-m").estacion, "cocina");
     assert.strictEqual(byRef(data, "prod-agora-capuccino").tipo, "condicional");
     assert.strictEqual(byRef(data, "prod-agora-capuccino").estacion, "barra");
+    // v3 · fichas provisionales de alérgenos, marcadas "pendiente" (NO aprobado): nada se vende en blanco.
+    assert.strictEqual(r.provisionales, ALERG_PROV.length, "crea las provisionales");
+    const dulceEq = byRef(data, "prod-agora-dulce-equilibrio");
+    assert.deepStrictEqual(dulceEq.alergenos, ["gluten", "huevo", "lácteos", "frutos de cáscara"], "Dulce equilibrio hereda del Croissant pistacho");
+    assert.strictEqual(dulceEq.estado_validacion, "pendiente", "provisional, NO validada");
+    assert.deepStrictEqual(byRef(data, "prod-agora-jamon-braseado-y-queso-edam").alergenos, ["lácteos"], "Jamón+Edam: lácteos por el Edam");
+    const colageno = byRef(data, "prod-fit-matcha-colageno");
+    assert.strictEqual(colageno.estado_validacion, "pendiente", "la lata de colágeno queda pendiente");
+    assert.match(colageno.notas || "", /colágeno|pescado/i, "nota: falta origen del colágeno");
   });
 
   await test("es idempotente por flags (segunda pasada no crea ni clasifica nada)", () => {
-    const data = { config: [{ id: FLAG }, { id: FLAG_CLASIF }], appcc_fichas: [] };
+    const data = { config: [{ id: FLAG }, { id: FLAG_CLASIF }, { id: FLAG_ALERG }], appcc_fichas: [] };
     const r = aplicar(fakeStore(data));
     assert.strictEqual(r.ranAny, false);
     assert.strictEqual(data.appcc_fichas.length, 0);
@@ -74,7 +86,7 @@ const byRef = (data, ref) => (data.appcc_fichas || []).find((f) => f.id === ref)
     const salsa = byRef(data, "rec:rec-coc-salsa-m");
     assert.strictEqual(salsa.vida_util_dias, 9, "respeta la vida editada a mano");
     assert.strictEqual(salsa.actualizado_por, "Moni", "no la sobrescribe la siembra");
-    assert.strictEqual(data.appcc_fichas.length, 73, "crea las otras 72");
+    assert.strictEqual(data.appcc_fichas.length, 73 + ALERG_PROV.length, "crea las otras 72 + las provisionales");
   });
 
   await test("alérgenos derivados del escandallo (casos confirmados)", () => {

@@ -16,6 +16,7 @@ const FLAG = "appcc_fichas_v1";
 const FLAG_CLASIF = "appcc_fichas_v2_clasificacion";
 const FLAG_ALERG = "appcc_fichas_v3_alergenos_provisionales";
 const FLAG_PEND = "appcc_fichas_v4_pendientes_revision";
+const FLAG_TANDA2 = "appcc_fichas_v5_tanda2";
 
 // v4 · Fichas que se sembraron "aprobadas" pero cuya receta real está en revisión
 // (la fundadora confirmó que la composición sembrada no es la definitiva). Se
@@ -223,7 +224,45 @@ function aplicar(st) {
     ranAny = true;
   }
 
-  return { ranAny, n: creadas, creadas, clasificadas, provisionales, pendientes };
+  // v5 · clasificación/validación tras la TANDA 2 de decisiones de la fundadora.
+  let tanda2 = 0;
+  if (!hechos.has(FLAG_TANDA2)) {
+    // Dulce equilibrio ≡ Croissant · Pistacho (validado): sus alérgenos quedan confirmados.
+    if (st.findById("appcc_fichas", "prod-agora-dulce-equilibrio")) {
+      st.update("appcc_fichas", "prod-agora-dulce-equilibrio", {
+        alergenos: ["gluten", "huevo", "lácteos", "frutos de cáscara"],
+        estado_validacion: "aprobado", validado_por: "= Croissant · Pistacho (validado)", validado_en: ahora,
+        notas: "Mismo producto que Croissant · Pistacho (manda Ágora).", actualizado_en: ahora, actualizado_por: "siembra · tanda 2",
+      });
+      tanda2++;
+    }
+    // Latas fit: venta envasada (V); siguen pendientes de ficha de proveedor y proceso.
+    [["prod-fit-ice-latte", "Venta envasada. Falta origen de la proteína + vida útil validada + etiqueta de consumidor."],
+     ["prod-fit-matcha-colageno", "Venta envasada. Falta origen del colágeno (¿marino → pescado?) + vida útil validada + etiqueta de consumidor."]]
+      .forEach(([ref, nota]) => {
+        if (!st.findById("appcc_fichas", ref)) return;
+        st.update("appcc_fichas", ref, { tipo: "venta", estado_validacion: "pendiente", notas: nota, actualizado_en: ahora, actualizado_por: "siembra · tanda 2" });
+        tanda2++;
+      });
+    // Pollo especiado = ELABORACIÓN propia (cocción con lote); falta vida útil del cocinado.
+    if (!st.findById("appcc_fichas", "mat:mat-coc-pollo")) {
+      st.insert("appcc_fichas", { id: "mat:mat-coc-pollo", alergenos: [], tipo: "elaboracion", estacion: "cocina",
+        estado_validacion: "pendiente", notas: "Elaboración propia: cocción con lote ligado al lote de pollo del proveedor. Falta la vida útil del cocinado. Revisar el adobo (posible soja/gluten).",
+        nombre_visto: "Pollo especiado", vida_util_dias: null, conservacion: "", actualizado_en: ahora, actualizado_por: "siembra · tanda 2" });
+      tanda2++;
+    }
+    // Chimichurri = comprado (de TERCEROS); sulfitos confirmados, según ficha del proveedor.
+    if (!st.findById("appcc_fichas", "mat:mat-coc-chimichurri")) {
+      st.insert("appcc_fichas", { id: "mat:mat-coc-chimichurri", alergenos: ["sulfitos"], tipo: "terceros", estacion: "cocina",
+        estado_validacion: "pendiente", notas: "Comprado. Sulfitos según la ficha del proveedor.",
+        nombre_visto: "Chimichurri", vida_util_dias: null, conservacion: "", actualizado_en: ahora, actualizado_por: "siembra · tanda 2" });
+      tanda2++;
+    }
+    st.insert("config", { id: FLAG_TANDA2, hecho: true, fecha: ahora });
+    ranAny = true;
+  }
+
+  return { ranAny, n: creadas, creadas, clasificadas, provisionales, pendientes, tanda2 };
 }
 
 async function seedAppccFichas() {
@@ -233,4 +272,4 @@ async function seedAppccFichas() {
   } catch (e) { console.error("No se pudieron sembrar las fichas APPCC:", e.message); }
 }
 
-module.exports = { seedAppccFichas, aplicar, FICHAS, ALERG_PROV, PENDIENTES_REVISION, FLAG, FLAG_CLASIF, FLAG_ALERG, FLAG_PEND };
+module.exports = { seedAppccFichas, aplicar, FICHAS, ALERG_PROV, PENDIENTES_REVISION, FLAG, FLAG_CLASIF, FLAG_ALERG, FLAG_PEND, FLAG_TANDA2 };

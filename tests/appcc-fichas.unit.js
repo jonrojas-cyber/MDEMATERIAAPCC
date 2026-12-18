@@ -2,7 +2,8 @@
 // subproductos, e impresión de esos datos en la etiqueta. Ejecutar:
 //   node tests/appcc-fichas.unit.js
 const assert = require("assert");
-const { aplicar, FICHAS, ALERG_PROV, PENDIENTES_REVISION, FLAG, FLAG_CLASIF, FLAG_ALERG, FLAG_PEND } = require("../backend/seed-appcc-fichas");
+const { aplicar, FICHAS, ALERG_PROV, PENDIENTES_REVISION, FLAG, FLAG_CLASIF, FLAG_ALERG, FLAG_PEND, FLAG_TANDA2 } = require("../backend/seed-appcc-fichas");
+const V5_NUEVAS = 2; // v5 crea 2 fichas nuevas: pollo especiado (elaboración) + chimichurri (terceros)
 const appcc = require("../backend/appcc-lotes");
 const label = require("../backend/label-service");
 
@@ -28,7 +29,7 @@ const byRef = (data, ref) => (data.appcc_fichas || []).find((f) => f.id === ref)
     const r = aplicar(fakeStore(data));
     assert.strictEqual(r.ranAny, true);
     assert.strictEqual(r.creadas, 73, "crea las 73");
-    assert.strictEqual(data.appcc_fichas.length, 73 + ALERG_PROV.length, "73 del v1 + provisionales del v3");
+    assert.strictEqual(data.appcc_fichas.length, 73 + ALERG_PROV.length + V5_NUEVAS, "73 del v1 + provisionales del v3 + nuevas del v5");
     assert.ok(data.config.some((c) => c.id === FLAG), "marca su flag");
     // Las 73 del v1 nacen con tipo (E/C), estación y validadas por la fundadora.
     const v1refs = new Set(FICHAS.map((f) => f.ref));
@@ -50,15 +51,24 @@ const byRef = (data, ref) => (data.appcc_fichas || []).find((f) => f.id === ref)
     assert.strictEqual(r.provisionales, ALERG_PROV.length, "crea las provisionales");
     const dulceEq = byRef(data, "prod-agora-dulce-equilibrio");
     assert.deepStrictEqual(dulceEq.alergenos, ["gluten", "huevo", "lácteos", "frutos de cáscara"], "Dulce equilibrio hereda del Croissant pistacho");
-    assert.strictEqual(dulceEq.estado_validacion, "pendiente", "provisional, NO validada");
     assert.deepStrictEqual(byRef(data, "prod-agora-jamon-braseado-y-queso-edam").alergenos, ["lácteos"], "Jamón+Edam: lácteos por el Edam");
     const colageno = byRef(data, "prod-fit-matcha-colageno");
     assert.strictEqual(colageno.estado_validacion, "pendiente", "la lata de colágeno queda pendiente");
     assert.match(colageno.notas || "", /colágeno|pescado/i, "nota: falta origen del colágeno");
+    // v5 · tanda 2: Dulce equilibrio queda validado (= Croissant Pistacho); latas como venta;
+    // pollo como elaboración y chimichurri como terceros (clasificación del plan).
+    assert.strictEqual(dulceEq.estado_validacion, "aprobado", "Dulce equilibrio validado tras consolidar con Croissant Pistacho");
+    assert.strictEqual(byRef(data, "prod-fit-matcha-colageno").tipo, "venta", "lata = venta envasada (V)");
+    assert.strictEqual(byRef(data, "prod-fit-ice-latte").tipo, "venta");
+    const pollo = byRef(data, "mat:mat-coc-pollo");
+    assert.ok(pollo && pollo.tipo === "elaboracion" && pollo.estado_validacion === "pendiente", "pollo especiado = elaboración, pendiente de vida útil");
+    const chimi = byRef(data, "mat:mat-coc-chimichurri");
+    assert.ok(chimi && chimi.tipo === "terceros", "chimichurri = de terceros (comprado)");
+    assert.deepStrictEqual(chimi.alergenos, ["sulfitos"], "chimichurri: sulfitos");
   });
 
   await test("es idempotente por flags (segunda pasada no crea ni clasifica nada)", () => {
-    const data = { config: [{ id: FLAG }, { id: FLAG_CLASIF }, { id: FLAG_ALERG }, { id: FLAG_PEND }], appcc_fichas: [] };
+    const data = { config: [{ id: FLAG }, { id: FLAG_CLASIF }, { id: FLAG_ALERG }, { id: FLAG_PEND }, { id: FLAG_TANDA2 }], appcc_fichas: [] };
     const r = aplicar(fakeStore(data));
     assert.strictEqual(r.ranAny, false);
     assert.strictEqual(data.appcc_fichas.length, 0);
@@ -91,7 +101,7 @@ const byRef = (data, ref) => (data.appcc_fichas || []).find((f) => f.id === ref)
     const salsa = byRef(data, "rec:rec-coc-salsa-m");
     assert.strictEqual(salsa.vida_util_dias, 9, "respeta la vida editada a mano");
     assert.strictEqual(salsa.actualizado_por, "Moni", "no la sobrescribe la siembra");
-    assert.strictEqual(data.appcc_fichas.length, 73 + ALERG_PROV.length, "crea las otras 72 + las provisionales");
+    assert.strictEqual(data.appcc_fichas.length, 73 + ALERG_PROV.length + V5_NUEVAS, "las otras 72 + provisionales + nuevas del v5");
   });
 
   await test("alérgenos derivados del escandallo (casos confirmados)", () => {

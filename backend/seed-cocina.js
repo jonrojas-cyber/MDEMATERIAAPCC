@@ -487,6 +487,27 @@ const BATCHES = [
       { entity: "materias", id: "mat-005", campos: { archivado: true } },
     ],
   },
+  // TANDA 3 de decisiones (auditoría carta↔fichas, dic-2026):
+  //  · 4ª limonada (naranja·pomelo·albahaca): se da de alta como producto a 3,00 €
+  //    (ya estaba en la carta y tenía receta). Para cobrarla en el TPV, además hay
+  //    que darla de alta en Ágora (agora_ref se rellena cuando exista allí).
+  //  · Jamón braseado: la fundadora confirma que mat-coc-jamon y mat-coc-jamon-braseado
+  //    son la MISMA referencia → un solo maestro. Se conserva mat-coc-jamon-braseado
+  //    (lo usan 2 productos), se reapunta Crunch Origen y se archiva mat-coc-jamon.
+  {
+    flag: "cocina_tanda3_decisiones_v1",
+    productos: [
+      { id: "prod-agora-limonada-naranja-albahaca", clave: "Limonada naranja pomelo albahaca", nombre: "Limonada naranja pomelo albahaca", categoria: "bebida", precio_venta: 3.00, activo: true, cantidades_estimadas: true, ingredientes: [{ materia_id: "mat-coc-superjuice-est", cantidad: 40 }], descripcion: "Carbonatada · piel de naranja + pomelo · albahaca" },
+    ],
+    actualizaciones: [
+      // Crunch Origen reapuntado al maestro único de jamón braseado (mismo coste, mismo producto).
+      { entity: "productos", id: "prod-crunch-origen", campos: { ingredientes: [
+        { materia_id: "mat-coc-pan-centeno", cantidad: 1 }, { materia_id: "mat-coc-jamon-braseado", cantidad: 65 },
+        { materia_id: "mat-coc-edam", cantidad: 40 }, { materia_id: "mat-coc-payoyo", cantidad: 10 },
+        { materia_id: "mat-coc-sal", cantidad: 0.4 }, { materia_id: "mat-coc-pimienta", cantidad: 0.3 }, { materia_id: "mat-coc-aceite", cantidad: 2 } ] } },
+      { entity: "materias", id: "mat-coc-jamon", campos: { archivado: true, archivado_motivo: "unificado en mat-coc-jamon-braseado (misma referencia)" } },
+    ],
+  },
 ];
 
 // Flags de todos los lotes (para tests y trazabilidad).

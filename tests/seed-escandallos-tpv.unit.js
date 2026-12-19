@@ -79,7 +79,8 @@ test("comida: copia el escandallo REAL del LAB (crunch con jamón braseado 65 g)
   seed.aplicar(st);
   const p = st.findById("productos", "tpv-crunch");
   assert.ok(p.ingredientes && p.ingredientes.length >= 4, "ingredientes=" + JSON.stringify(p.ingredientes));
-  assert.ok(p.ingredientes.some((i) => i.materia_id === "mat-coc-jamon" && i.cantidad === 65), "falta jamón 65 g");
+  // Maestro único de jamón braseado (unificado en la tanda 3): Crunch Origen usa mat-coc-jamon-braseado.
+  assert.ok(p.ingredientes.some((i) => i.materia_id === "mat-coc-jamon-braseado" && i.cantidad === 65), "falta jamón 65 g");
 });
 
 test("idempotente: una segunda pasada no rellena nada más", () => {

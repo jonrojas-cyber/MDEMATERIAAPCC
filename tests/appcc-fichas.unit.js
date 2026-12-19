@@ -2,8 +2,9 @@
 // subproductos, e impresión de esos datos en la etiqueta. Ejecutar:
 //   node tests/appcc-fichas.unit.js
 const assert = require("assert");
-const { aplicar, FICHAS, ALERG_PROV, PENDIENTES_REVISION, FLAG, FLAG_CLASIF, FLAG_ALERG, FLAG_PEND, FLAG_TANDA2 } = require("../backend/seed-appcc-fichas");
+const { aplicar, FICHAS, ALERG_PROV, PENDIENTES_REVISION, FLAG, FLAG_CLASIF, FLAG_ALERG, FLAG_PEND, FLAG_TANDA2, FLAG_LIM4 } = require("../backend/seed-appcc-fichas");
 const V5_NUEVAS = 2; // v5 crea 2 fichas nuevas: pollo especiado (elaboración) + chimichurri (terceros)
+const V6_NUEVAS = 1; // v6 crea 1 ficha nueva: 4ª limonada (naranja·pomelo·albahaca)
 const appcc = require("../backend/appcc-lotes");
 const label = require("../backend/label-service");
 
@@ -29,7 +30,7 @@ const byRef = (data, ref) => (data.appcc_fichas || []).find((f) => f.id === ref)
     const r = aplicar(fakeStore(data));
     assert.strictEqual(r.ranAny, true);
     assert.strictEqual(r.creadas, 73, "crea las 73");
-    assert.strictEqual(data.appcc_fichas.length, 73 + ALERG_PROV.length + V5_NUEVAS, "73 del v1 + provisionales del v3 + nuevas del v5");
+    assert.strictEqual(data.appcc_fichas.length, 73 + ALERG_PROV.length + V5_NUEVAS + V6_NUEVAS, "73 del v1 + provisionales v3 + nuevas v5 + limonada v6");
     assert.ok(data.config.some((c) => c.id === FLAG), "marca su flag");
     // Las 73 del v1 nacen con tipo (E/C), estación y validadas por la fundadora.
     const v1refs = new Set(FICHAS.map((f) => f.ref));
@@ -65,10 +66,13 @@ const byRef = (data, ref) => (data.appcc_fichas || []).find((f) => f.id === ref)
     const chimi = byRef(data, "mat:mat-coc-chimichurri");
     assert.ok(chimi && chimi.tipo === "terceros", "chimichurri = de terceros (comprado)");
     assert.deepStrictEqual(chimi.alergenos, ["sulfitos"], "chimichurri: sulfitos");
+    // v6 · 4ª limonada dada de alta: ficha como las otras limonadas.
+    const lim4 = byRef(data, "prod-agora-limonada-naranja-albahaca");
+    assert.ok(lim4 && lim4.tipo === "elaboracion" && lim4.vida_util_dias === 15 && lim4.estado_validacion === "aprobado", "4ª limonada: elaboración, 15 d, validada");
   });
 
   await test("es idempotente por flags (segunda pasada no crea ni clasifica nada)", () => {
-    const data = { config: [{ id: FLAG }, { id: FLAG_CLASIF }, { id: FLAG_ALERG }, { id: FLAG_PEND }, { id: FLAG_TANDA2 }], appcc_fichas: [] };
+    const data = { config: [{ id: FLAG }, { id: FLAG_CLASIF }, { id: FLAG_ALERG }, { id: FLAG_PEND }, { id: FLAG_TANDA2 }, { id: FLAG_LIM4 }], appcc_fichas: [] };
     const r = aplicar(fakeStore(data));
     assert.strictEqual(r.ranAny, false);
     assert.strictEqual(data.appcc_fichas.length, 0);
@@ -101,7 +105,7 @@ const byRef = (data, ref) => (data.appcc_fichas || []).find((f) => f.id === ref)
     const salsa = byRef(data, "rec:rec-coc-salsa-m");
     assert.strictEqual(salsa.vida_util_dias, 9, "respeta la vida editada a mano");
     assert.strictEqual(salsa.actualizado_por, "Moni", "no la sobrescribe la siembra");
-    assert.strictEqual(data.appcc_fichas.length, 73 + ALERG_PROV.length + V5_NUEVAS, "las otras 72 + provisionales + nuevas del v5");
+    assert.strictEqual(data.appcc_fichas.length, 73 + ALERG_PROV.length + V5_NUEVAS + V6_NUEVAS, "las otras 72 + provisionales + nuevas v5/v6");
   });
 
   await test("alérgenos derivados del escandallo (casos confirmados)", () => {

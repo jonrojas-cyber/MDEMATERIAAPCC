@@ -17,6 +17,7 @@ const FLAG_CLASIF = "appcc_fichas_v2_clasificacion";
 const FLAG_ALERG = "appcc_fichas_v3_alergenos_provisionales";
 const FLAG_PEND = "appcc_fichas_v4_pendientes_revision";
 const FLAG_TANDA2 = "appcc_fichas_v5_tanda2";
+const FLAG_LIM4 = "appcc_fichas_v6_limonada4";
 
 // v4 · Fichas que se sembraron "aprobadas" pero cuya receta real está en revisión
 // (la fundadora confirmó que la composición sembrada no es la definitiva). Se
@@ -262,7 +263,22 @@ function aplicar(st) {
     ranAny = true;
   }
 
-  return { ranAny, n: creadas, creadas, clasificadas, provisionales, pendientes, tanda2 };
+  // v6 · ficha de la 4ª limonada (alta de la fundadora en la tanda 3). Como las otras
+  // limonadas: elaboración propia, 15 días refrigerado, sin alérgenos.
+  let lim4 = 0;
+  if (!hechos.has(FLAG_LIM4)) {
+    if (!st.findById("appcc_fichas", "prod-agora-limonada-naranja-albahaca")) {
+      st.insert("appcc_fichas", { id: "prod-agora-limonada-naranja-albahaca", alergenos: [], tipo: "elaboracion", estacion: "barra",
+        estado_validacion: "aprobado", validado_por: "siembra (confirmado por Mónica)", validado_en: ahora,
+        vida_util_dias: 15, conservacion: "Refrigerado 0–4 °C", tipo_fecha: "caducidad",
+        nombre_visto: "Limonada naranja pomelo albahaca", actualizado_en: ahora, actualizado_por: "siembra · tanda 3" });
+      lim4++;
+    }
+    st.insert("config", { id: FLAG_LIM4, hecho: true, fecha: ahora });
+    ranAny = true;
+  }
+
+  return { ranAny, n: creadas, creadas, clasificadas, provisionales, pendientes, tanda2, lim4 };
 }
 
 async function seedAppccFichas() {
@@ -272,4 +288,4 @@ async function seedAppccFichas() {
   } catch (e) { console.error("No se pudieron sembrar las fichas APPCC:", e.message); }
 }
 
-module.exports = { seedAppccFichas, aplicar, FICHAS, ALERG_PROV, PENDIENTES_REVISION, FLAG, FLAG_CLASIF, FLAG_ALERG, FLAG_PEND, FLAG_TANDA2 };
+module.exports = { seedAppccFichas, aplicar, FICHAS, ALERG_PROV, PENDIENTES_REVISION, FLAG, FLAG_CLASIF, FLAG_ALERG, FLAG_PEND, FLAG_TANDA2, FLAG_LIM4 };

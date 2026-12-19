@@ -85,6 +85,18 @@ test("tanda 2: archiva Croissant·Pistacho (= Dulce equilibrio) y las materias v
   assert.strictEqual(data.materias.find((m) => m.id === "mat-005").archivado, true, "materia vieja archivada");
 });
 
+test("tanda 3: alta la 4ª limonada, unifica el jamón braseado y archiva el duplicado", () => {
+  const data = { materias: [], recetas: [], productos: [], config: [] };
+  const st = fakeStore(data);
+  aplicar(st);
+  const lim4 = data.productos.find((p) => p.id === "prod-agora-limonada-naranja-albahaca");
+  assert.ok(lim4 && lim4.activo === true && lim4.precio_venta === 3.00, "4ª limonada dada de alta a 3,00 €");
+  const co = data.productos.find((p) => p.id === "prod-crunch-origen");
+  assert.ok(co.ingredientes.some((i) => i.materia_id === "mat-coc-jamon-braseado" && i.cantidad === 65), "Crunch Origen reapuntado al maestro único de jamón");
+  assert.ok(!co.ingredientes.some((i) => i.materia_id === "mat-coc-jamon"), "ya no usa la materia duplicada");
+  assert.strictEqual(data.materias.find((m) => m.id === "mat-coc-jamon").archivado, true, "jamón duplicado archivado");
+});
+
 test("no respawnea lo borrado: si el flag existe, no re-inserta", () => {
   const data = { materias: [], recetas: [], productos: [], config: FLAGS.map((f) => ({ id: f, hecho: true })) };
   const st = fakeStore(data);
